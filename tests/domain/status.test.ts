@@ -17,6 +17,10 @@ test('escalated ticket can be taken by a supervisor override', () => {
   expect(canTransitionTicket('ESCALATED', 'ACCEPTED')).toBe(true);
 });
 
+test('an escalated ticket can return to NOTIFIED when a supervisor reassigns it', () => {
+  expect(canTransitionTicket('ESCALATED', 'NOTIFIED')).toBe(true);
+});
+
 test('closed and cancelled tickets are terminal', () => {
   expect(canTransitionTicket('CLOSED', 'NEW')).toBe(false);
   expect(canTransitionTicket('CANCELLED', 'NOTIFIED')).toBe(false);

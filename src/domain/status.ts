@@ -16,7 +16,9 @@ const ticketTransitions: Record<TicketStatus, TicketStatus[]> = {
   EN_ROUTE: ['ON_SITE', 'CANCELLED'],
   ON_SITE: ['RESOLVED'],
   RESOLVED: ['CLOSED'],
-  ESCALATED: ['ACCEPTED', 'CANCELLED'],
+  // ESCALATED -> NOTIFIED: a supervisor override sends the ticket to a named staff
+  // member, who must still accept it (ruling, Task 4: see progress ledger).
+  ESCALATED: ['NOTIFIED', 'ACCEPTED', 'CANCELLED'],
   CLOSED: [],
   CANCELLED: [],
 };
