@@ -1,59 +1,91 @@
-# Runbook: ระบบแจ้งปัญหาห้องเรียน (MVP)
+# Runbook: ระบบแจ้งปัญหาห้องเรียน (Vercel + Neon + Cloudflare)
 
-## 1. สิ่งที่ต้องเตรียม
-- PostgreSQL 15 ขึ้นไป สร้างฐานข้อมูลด้วย encoding UTF8 (ภาษาไทย)
-  ```sql
-  CREATE DATABASE classroom_incident ENCODING 'UTF8' TEMPLATE template0;
-  ```
-- LINE Official Account และ Messaging API channel: ใช้ค่า Channel secret และ Channel access token
-- โดเมน HTTPS สำหรับ webhook (LINE เรียก `https://<โดเมน>/line/webhook`)
-- ตัดสินใจเรื่องการเข้าสู่ระบบของแอดมิน (ยังไม่ได้กำหนด ดูข้อ 5)
+เอกสารนี้คือขั้นตอนติดตั้งและตรวจระบบรอบ 1 ทั้งหมดทำผ่านหน้าเว็บของผู้ให้บริการแต่ละราย ค่าลับทุกตัวใส่ในหน้า Environment Variables / Secrets เท่านั้น ห้ามใส่ลงในโค้ดหรือ git
 
-## 2. ตั้งค่า
-คัดลอก `.env.example` เป็น `.env` แล้วกรอกค่า ห้ามนำ `.env` เข้า git
+## 1. ภาพรวม
 
-| ตัวแปร | ความหมาย |
-|---|---|
-| `DATABASE_URL` | การเชื่อมต่อ PostgreSQL |
-| `LINE_CHANNEL_SECRET` | ใช้ตรวจลายเซ็น webhook |
-| `LINE_CHANNEL_ACCESS_TOKEN` | ใช้ส่งข้อความ push |
-| `FEED_SECRET` | ใช้สร้าง token ของปฏิทินรายคน เปลี่ยนค่านี้จะเพิกถอนลิงก์ปฏิทินทั้งหมด |
-| `PORT` | พอร์ต (ค่าเริ่มต้น 3000) |
+| ส่วน | อยู่ที่ไหน | หน้าที่ |
+|---|---|---|
+| เว็บแอป (Next.js) | Vercel | webhook ของ LINE, LINE Login, เว็บแอดมิน, ลิงก์ปฏิทิน ICS |
+| ฐานข้อมูล | Neon (PostgreSQL) | ข้อมูลทั้งหมด |
+| นาฬิกา | Cloudflare Worker (`cron-worker/`) | เรียก `POST /api/cron/tick` ทุก 1 นาที 07:00–21:00 น. |
+| โค้ด | GitHub | Vercel deploy อัตโนมัติ, GitHub Actions รันเทสต์และ migration |
 
-## 3. LINE Official Account
-- เปิด Webhook และตั้ง URL เป็น `https://<โดเมน>/line/webhook` แล้วกด Verify
-- ปิด Auto-reply ของ LINE OA เพื่อไม่ให้ตอบซ้ำซ้อน
-- เจ้าหน้าที่เวรและวิทยากรภายนอกต้องเพิ่มเพื่อน OA ก่อน จึงจะรับข้อความ push ได้
-- ผู้แจ้งพิมพ์ `แจ้ง <รหัสห้อง> <ประเภท> [ด่วน]` เช่น `แจ้ง LAW-205 MIC` รหัสห้องคือ `<อาคาร>-<เลขห้อง>`
+## 2. Neon
+1. สร้าง project และ database (Neon ใช้ UTF8 อยู่แล้ว)
+2. คัดลอก **pooled** connection string (ชื่อ host มีคำว่า `-pooler`) ไว้เป็น `DATABASE_URL`
+3. รัน migration ครั้งแรกจากเครื่อง:
+   ```powershell
+   $env:DATABASE_URL="<pooled connection string>"; npm run migrate
+   ```
+   หลังจากนั้น GitHub Actions จะรัน migration ให้เองทุกครั้งที่ push เข้า `main`
 
-## 4. รันระบบ
+## 3. GitHub
+1. push โค้ดขึ้น repository
+2. Settings → Environments → สร้าง environment ชื่อ `production` แล้วเพิ่ม secret `DATABASE_URL`
+3. ตรวจว่า workflow **CI** ผ่าน (type check, tests, build)
+
+## 4. Vercel
+1. Import repository จาก GitHub (framework: Next.js ตรวจเจอเอง)
+2. ใส่ Environment Variables ตาม `.env.example` ให้ครบ: `DATABASE_URL`, `APP_BASE_URL`, `LINE_CHANNEL_SECRET`, `LINE_CHANNEL_ACCESS_TOKEN`, `LINE_LOGIN_CHANNEL_ID`, `LINE_LOGIN_CHANNEL_SECRET`, `SESSION_SECRET`, `CRON_SECRET`, `FEED_SECRET`
+3. Deploy แล้วจด URL ของแอป ใช้เป็น `APP_BASE_URL` (ถ้าเปลี่ยนโดเมนภายหลัง ต้องแก้ค่านี้และ URL ใน LINE ด้วย)
+4. ตรวจเงื่อนไขแพ็กเกจ Vercel ว่ารองรับการใช้งานขององค์กร
+
+## 5. LINE (ตั้งค่าในคอนโซล ตามเอกสาร LINE ที่อ่านไว้ในสเปคข้อ 17)
+1. ใช้ **provider เดียว** สำหรับช่อง Messaging API (LINE OA ของคณะ) และช่อง LINE Login มิฉะนั้น user ID ของสองช่องจะไม่ตรงกัน
+2. ช่อง Messaging API → แท็บ **Messaging API**
+   - Webhook URL: `<APP_BASE_URL>/api/line/webhook` แล้วกด **Verify** (ต้องได้ Success)
+   - เปิด **Use webhook**
+   - เปิด **Webhook redelivery** (ระบบกัน event ซ้ำด้วย `webhookEventId` แล้ว)
+   - ออก channel access token ใส่เป็น `LINE_CHANNEL_ACCESS_TOKEN` และคัดลอก channel secret เป็น `LINE_CHANNEL_SECRET`
+3. LINE Official Account Manager → ตั้งค่าการตอบกลับ: **ปิดข้อความตอบกลับอัตโนมัติ** ให้ระบบเป็นผู้ตอบ
+4. ช่อง LINE Login → แท็บ **LINE Login**: Callback URL `<APP_BASE_URL>/auth/line/callback`
+5. ช่อง LINE Login → **Basic settings → Linked LINE Official Account**: เลือก LINE OA ของคณะ (ผู้ตั้งค่าต้องเป็นผู้ดูแลทั้งช่องและ OA) เพื่อให้หน้าล็อกอินชวนเพิ่มเพื่อน OA
+6. ไม่ต้องขอสิทธิ์อีเมล ระบบใช้แค่ `openid profile`
+7. ตรวจว่าช่อง LINE Login เปิดใช้งาน (Published) เพื่อให้เจ้าหน้าที่ทุกคนล็อกอินได้ ไม่ใช่เฉพาะผู้พัฒนา
+8. คนที่ล็อกอินจะได้ข้อความแจ้งเตือนการล็อกอินจาก LINE ซึ่งเป็นพฤติกรรมของ LINE เอง
+
+## 6. Cloudflare Worker (นาฬิกา)
+1. แก้ `cron-worker/wrangler.toml` ให้ `TICK_URL = "<APP_BASE_URL>/api/cron/tick"`
+2. จากโฟลเดอร์ `cron-worker/`:
+   ```powershell
+   npx wrangler deploy
+   ```
+   ```powershell
+   npx wrangler secret put CRON_SECRET
+   ```
+   ค่า `CRON_SECRET` ต้องเท่ากับที่ใส่ใน Vercel
+3. Cron ตั้งไว้ `* 0-13 * * *` (UTC) = ทุกนาที 07:00–20:59 น. เวลาไทย นอกเวลานี้ไม่มีเวร ถ้ามีคนแจ้ง ระบบจะแจ้งผู้ประสานงานทันที
+
+## 7. แอดมินคนแรก
 ```powershell
-npm ci
-npm run build
-node dist/src/main.js
+$env:DATABASE_URL="<connection string>"; $env:APP_BASE_URL="<APP_BASE_URL>"; npm run seed:admin -- --name "ชื่อแอดมิน"
 ```
-เมื่อเริ่มทำงาน ระบบจะรัน migration ที่ยังไม่ถูกรันโดยอัตโนมัติ และเริ่ม worker (timer, การเตือนก่อนเรียน)
+สคริปต์จะพิมพ์ลิงก์ผูกบัญชี ให้แอดมินเปิดลิงก์นั้นในโทรศัพท์ที่มี LINE ภายใน 7 วัน (ใช้ได้ครั้งเดียว) จากนั้นแอดมินเพิ่มเจ้าหน้าที่คนอื่นและสร้างลิงก์ผูกบัญชีให้แต่ละคนได้จากหน้า **เจ้าหน้าที่**
 
-## 5. ข้อที่ยังไม่พร้อมใช้งาน (ต้องตัดสินใจหรือพัฒนาก่อนใช้จริง)
-- **การเข้าสู่ระบบของแอดมิน:** `resolveUser` ตอบ “ไม่รู้จัก” ทุกคน ดังนั้นหน้าแอดมินและ API ทั้งหมดตอบ 401 จนกว่าจะเลือกวิธีเข้าสู่ระบบ
-- **การนำเข้าตารางเรียน:** ฟังก์ชัน `importSchedule` พร้อมแล้ว แต่ยังไม่มีหน้าอัปโหลดไฟล์ในเว็บ
-- **การ push ของ LINE:** ใช้ `createLineClient` และ `createLineNotifier` แต่ยังไม่ได้ทดสอบกับ LINE จริง รหัส error ที่ใช้แยก "ยังไม่ได้เพิ่มเพื่อน" ยังไม่ได้ยืนยัน (ดู `src/line/lineNotifier.ts`)
-- **การยกระดับเมื่อไม่มีคนว่าง:** ระบบบันทึกสถานะ ESCALATED แต่ยังไม่ได้ push แจ้งผู้ประสานงานหลักสูตรโดยอัตโนมัติ
-- **timeout:** 5 นาทีทั้งสองระดับ ค่านี้อยู่ใน `src/settings.ts` ยังไม่มีตาราง settings
-- **ปฏิทิน:** ลิงก์ token แก้ไขรายบุคคลไม่ได้ และยังไม่พับบรรทัด ICS ที่ยาวเกิน 75 ตัวอักษร
-- **ค่าตอบแทนและเกณฑ์ KPI:** เกณฑ์ที่ต้องประกาศก่อนใช้ประเมินยังไม่มี
-
-## 6. ตรวจสอบหลังติดตั้ง
-1. รันเทสต์ชุดเต็ม: `npm test` ต้องผ่านทั้งหมด (สภาพแวดล้อมนี้ใช้ PostgreSQL ชั่วคราวจาก node_modules ไม่ต้องติดตั้ง PostgreSQL แยก)
-2. ส่ง `แจ้ง LAW-205 MIC` จากบัญชีผู้แจ้ง ตรวจว่าเจ้าหน้าที่คนแรกได้การ์ด
-3. ไม่กดรับ 5 นาที ตรวจว่าคนถัดไปได้การ์ด
-4. ตรวจ log:
+## 8. ตรวจหลังติดตั้ง
+1. เปิด `<APP_BASE_URL>/admin` ต้องพาไปหน้า LINE Login และกลับมาที่หน้า **งานที่เปิดอยู่**
+2. หน้า **ห้อง**: เพิ่มห้อง เช่น อาคาร `LAW` เลขห้อง `205` โซน `LAW-2`
+3. หน้า **เวร**: เพิ่มเวรของเจ้าหน้าที่ที่ผูกบัญชีแล้ว ให้ครอบคลุมเวลาปัจจุบันในโซน `LAW-2`
+4. จากบัญชี LINE อีกบัญชี (เพิ่มเพื่อน OA แล้ว) ส่ง `แจ้ง LAW-205 MIC`
+   - ผู้แจ้งได้ข้อความ "รับเรื่องแล้ว"
+   - เจ้าหน้าที่ได้การ์ดภายในไม่กี่วินาที
+5. ไม่กดรับ 5–6 นาที ต้องมีการ์ดไปถึงเจ้าหน้าที่คนถัดไป (ถ้ามี) หรือผู้ประสานงานได้ข้อความ "งานถูกยกระดับ"
+6. กดรับ แล้วกด "ถึงห้องแล้ว" และ "เสร็จ" ในการ์ดถัดมา งานต้องหายจากหน้า **งานที่เปิดอยู่**
+7. หน้า **ปฏิทิน**: เห็นเวรและคาบเรียน (หลังนำเข้าตารางเรียนในหน้า **นำเข้าตารางเรียน**)
+8. ตรวจ log ใน Neon:
    ```sql
    select action, actor, at from events order by id desc limit 10;
+   select direction, endpoint, status, at from line_api_log order by id desc limit 10;
    ```
-   ควรเห็นลำดับ `CREATED`, `SENT`, `PUSHED`, `TIMED_OUT`, `SENT`, `PUSHED`
-5. เปิดปฏิทินของเจ้าหน้าที่ด้วยลิงก์ `/calendar/<staff_id>.ics?token=<token>` และตรวจว่ามีเวรและห้องที่มีเรียน
 
-## 7. การย้อนกลับ
-- ระบบเขียน `events` แบบ append-only ห้ามลบแถวเพื่อแก้ไข หากต้องแก้ไข ให้เพิ่ม event ใหม่
-- หยุดการส่งข้อความ: ปิด webhook ใน LINE Developers Console
+## 9. หยุดหรือย้อนกลับ
+- หยุดรับเรื่องจาก LINE: ปิด **Use webhook** ใน LINE Developers Console
+- หยุดนาฬิกา: Cloudflare → Workers → `classroom-ticket-cron` → ปิด trigger
+- ย้อน deploy: Vercel → Deployments → Promote deployment ก่อนหน้า (migration เป็นแบบเพิ่มอย่างเดียว ไม่ต้องย้อน)
+- `events` และ `admin_audit` เป็น append-only ห้ามลบแถว ถ้าต้องแก้ ให้เพิ่มรายการใหม่
+
+## 10. ยังไม่อยู่ในรอบนี้
+- อุปกรณ์รายชิ้น หมวด คอมพิวเตอร์ / facility / internet และฟอร์มแจ้งใน LINE (รอบ 2)
+- ระยะเก็บ `events` และ ticket ตามนโยบายมหาวิทยาลัย (ต้องตรวจกับฝ่ายกฎหมาย/ไอที) ส่วน log ของ LINE ลบอัตโนมัติหลัง 90 วัน
+- ฟอนต์ Gravity และไฟล์โลโก้ของคณะยังไม่ได้ใส่ ใช้ Anuphan แทนทั้งไทยและอังกฤษ

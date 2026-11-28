@@ -9,7 +9,9 @@
     "start": "next start",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "seed:admin": "tsx scripts/seed-admin.ts"
+    "seed:admin": "tsx scripts/seed-admin.ts",
+    "migrate": "tsx scripts/migrate.ts",
+    "dev:preview-db": "tsx scripts/dev-preview.ts"
   },
   "license": "UNLICENSED",
   "type": "module",
@@ -32,5 +34,8 @@
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=20.9"
   }
 }
