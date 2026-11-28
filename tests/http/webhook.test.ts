@@ -100,3 +100,18 @@ test('each received webhook is written to line_api_log', async () => {
   const row = (await pool.query(`select direction, method, endpoint, status from line_api_log`)).rows[0];
   expect(row).toEqual({ direction: 'in', method: 'POST', endpoint: '/api/line/webhook', status: 200 });
 });
+
+test('an empty channel secret refuses every request (fail closed)', async () => {
+  let called = false;
+  const handler = createWebhookHandler({
+    getDeps: () => ({ db: pool, notifier }),
+    channelSecret: '',
+    defer: () => {},
+    makeHandler: () => async () => void (called = true),
+  });
+  const raw = '{"events":[{"type":"message"}]}';
+  const sig = createHmac('sha256', '').update(Buffer.from(raw)).digest('base64');
+  const res = await handler(new Request(url, { method: 'POST', body: raw, headers: { 'x-line-signature': sig } }));
+  expect(res.status).toBe(500);
+  expect(called).toBe(false);
+});

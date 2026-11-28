@@ -37,6 +37,7 @@ export default async function RoomsPage() {
             <th>โซน</th>
             <th>นั่งได้</th>
             <th>หมายเหตุอุปกรณ์</th>
+            {user.role === 'admin' && <th></th>}
           </tr>
         </thead>
         <tbody>
@@ -49,6 +50,24 @@ export default async function RoomsPage() {
               <td>{r.zone}</td>
               <td className="num">{r.capacity ?? '—'}</td>
               <td>{r.equipment ?? ''}</td>
+              {user.role === 'admin' && (
+                <td>
+                  <details>
+                    <summary>แก้ไข</summary>
+                    <JsonForm
+                      url={`/api/admin/rooms/${r.id}`}
+                      method="PATCH"
+                      submit="บันทึก"
+                      fields={[
+                        { name: 'zone', label: 'โซน', defaultValue: String(r.zone) },
+                        { name: 'floor', label: 'ชั้น', type: 'number', defaultValue: r.floor == null ? '' : String(r.floor) },
+                        { name: 'capacity', label: 'นั่งได้ (คน)', type: 'number', defaultValue: r.capacity == null ? '' : String(r.capacity) },
+                        { name: 'equipment', label: 'หมายเหตุอุปกรณ์', defaultValue: r.equipment ?? '' },
+                      ]}
+                    />
+                  </details>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

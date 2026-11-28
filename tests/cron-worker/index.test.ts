@@ -25,3 +25,10 @@ test('a non-2xx answer makes the run fail, so Cloudflare records it', async () =
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('boom', { status: 500 })));
   await expect(worker.scheduled({ cron: '* 0-13 * * *', scheduledTime: Date.now() }, env, ctx)).rejects.toThrow(/500/);
 });
+
+test('the cron keeps ticking until 21:15 Bangkok so windows opened just before 21:00 still close', async () => {
+  const { readFileSync } = await import('node:fs');
+  const toml = readFileSync(new URL('../../cron-worker/wrangler.toml', import.meta.url), 'utf8');
+  expect(toml).toContain('"* 0-13 * * *"');
+  expect(toml).toContain('"0-15 14 * * *"');
+});

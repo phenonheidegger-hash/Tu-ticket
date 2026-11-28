@@ -7,6 +7,12 @@ import { JsonForm, LinkCodeButton } from '../ui.js';
 
 export const dynamic = 'force-dynamic';
 
+const ROLE_OPTIONS = (Object.keys(ROLE_LABEL) as AdminRole[]).reverse().map((r) => ({ value: r, label: ROLE_LABEL[r] }));
+const STATUS_OPTIONS = [
+  { value: 'ACTIVE', label: 'ใช้งาน' },
+  { value: 'SUSPENDED', label: 'ระงับ' },
+];
+
 export default async function StaffPage() {
   const { forbidden } = await requirePage('/admin/staff');
   if (forbidden) return <Forbidden />;
@@ -30,9 +36,7 @@ export default async function StaffPage() {
             name: 'role',
             label: 'บทบาท',
             type: 'select',
-            options: (Object.keys(ROLE_LABEL) as AdminRole[])
-              .reverse()
-              .map((r) => ({ value: r, label: ROLE_LABEL[r] })),
+            options: ROLE_OPTIONS,
           },
         ]}
       />
@@ -65,6 +69,20 @@ export default async function StaffPage() {
               </td>
               <td>
                 <LinkCodeButton staffId={String(s.id)} />
+                <details>
+                  <summary>แก้ไข</summary>
+                  <JsonForm
+                    url={`/api/admin/staff/${s.id}`}
+                    method="PATCH"
+                    submit="บันทึก"
+                    fields={[
+                      { name: 'role', label: 'บทบาท', type: 'select', options: ROLE_OPTIONS, defaultValue: String(s.role) },
+                      { name: 'status', label: 'สถานะ', type: 'select', options: STATUS_OPTIONS, defaultValue: String(s.status) },
+                      { name: 'zones', label: 'โซนที่ดูแล', type: 'list', defaultValue: (s.zones as string[]).join(', ') },
+                      { name: 'phone', label: 'เบอร์โทรใหม่ (เว้นว่าง = ไม่เปลี่ยน)' },
+                    ]}
+                  />
+                </details>
               </td>
             </tr>
           ))}

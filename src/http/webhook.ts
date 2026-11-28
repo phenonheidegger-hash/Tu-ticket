@@ -19,6 +19,11 @@ export interface WebhookOptions {
 export function createWebhookHandler(opts: WebhookOptions): (req: Request) => Promise<Response> {
   const log = opts.log ?? ((e: unknown) => console.error('webhook event failed', e));
   return async (req) => {
+    // An HMAC with an empty key is forgeable by anyone: refuse rather than fail open.
+    if (!opts.channelSecret) {
+      log(new Error('LINE_CHANNEL_SECRET is not set'));
+      return new Response(JSON.stringify({ error: 'not configured' }), { status: 500 });
+    }
     const raw = Buffer.from(await req.arrayBuffer());
     const signature = req.headers.get('x-line-signature') ?? '';
     if (!verifySignature(raw, signature, opts.channelSecret)) {

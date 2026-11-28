@@ -47,6 +47,9 @@ type Field = {
   type?: 'text' | 'number' | 'datetime-local' | 'select' | 'list';
   options?: { value: string; label: string }[];
   required?: boolean;
+  // Pre-filled value for edit forms. Fields left empty are not sent, so an edit
+  // form changes only what was filled in.
+  defaultValue?: string;
 };
 
 // Posts the fields as JSON. "list" fields are comma-separated into arrays;
@@ -75,7 +78,7 @@ export function JsonForm(props: { url: string; method?: 'POST' | 'PATCH'; fields
         <label key={f.name}>
           {f.label}
           {f.type === 'select' ? (
-            <select name={f.name} required={f.required}>
+            <select name={f.name} required={f.required} defaultValue={f.defaultValue}>
               {f.options!.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
@@ -87,6 +90,7 @@ export function JsonForm(props: { url: string; method?: 'POST' | 'PATCH'; fields
               name={f.name}
               type={f.type === 'list' ? 'text' : (f.type ?? 'text')}
               required={f.required}
+              defaultValue={f.defaultValue}
               placeholder={f.type === 'list' ? 'คั่นด้วยจุลภาค' : undefined}
             />
           )}

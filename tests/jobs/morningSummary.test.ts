@@ -8,12 +8,13 @@ let pool: Pool;
 let stop: () => Promise<void>;
 let pushes: { to: string; text: string; retryKey?: string }[] = [];
 let failNext = new Set<string>();
+let failReason: 'OTHER' | 'QUOTA' | 'NOT_FRIEND' = 'OTHER';
 
 const notifier: Notifier = {
   push: async (to, messages, opts): Promise<PushResult> => {
     if (failNext.has(to)) {
       failNext.delete(to);
-      return { ok: false, reason: 'OTHER' };
+      return { ok: false, reason: failReason };
     }
     pushes.push({ to, text: (messages[0] as { text: string }).text, retryKey: opts?.retryKey });
     return { ok: true };
@@ -34,6 +35,7 @@ afterAll(async () => {
 beforeEach(async () => {
   pushes = [];
   failNext = new Set();
+  failReason = 'OTHER';
   await pool.query(
     'truncate daily_summaries_sent, events, assignments, tickets, sessions, shifts, staff, rooms restart identity cascade',
   );
@@ -85,4 +87,12 @@ test('a failed push is retried on the next tick (Review Focus 5)', async () => {
   expect(await sendMorningSummaries(deps(), at('07:01'))).toBe(0);
   expect(await sendMorningSummaries(deps(), at('07:02'))).toBe(1);
   expect(pushes.filter((p) => p.to === 'UA')).toHaveLength(1);
+});
+
+test('a quota failure is not retried every minute for the rest of the day', async () => {
+  failReason = 'QUOTA';
+  failNext.add('UA');
+  expect(await sendMorningSummaries(deps(), at('07:01'))).toBe(0);
+  expect(await sendMorningSummaries(deps(), at('07:02'))).toBe(0);
+  expect(pushes.filter((p) => p.to === 'UA')).toHaveLength(0);
 });

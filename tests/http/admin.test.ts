@@ -139,3 +139,19 @@ test('KPI of my own: a staff role sees only their figures; a bad month is 400', 
   expect(body.kpi.accepted).toBe(0);
   expect((await h().me.kpi(await as('worker', '/api/admin/me/kpi?month=12-2026'))).status).toBe(400);
 });
+
+test('a shift outside 07:00–21:00 Bangkok (the cron hours) is refused', async () => {
+  const mkShift = async (startAt: string, endAt: string) =>
+    (await h().shifts.create(await as('sup', '/api/admin/shifts', { method: 'POST', body: JSON.stringify({ staffId: ids.worker, zone: 'LAW-2', startAt, endAt }) }))).status;
+  expect(await mkShift('2026-12-01T18:00:00+07:00', '2026-12-01T22:00:00+07:00')).toBe(400);
+  expect(await mkShift('2026-12-01T06:30:00+07:00', '2026-12-01T09:00:00+07:00')).toBe(400);
+  expect(await mkShift('2026-12-01T20:00:00+07:00', '2026-12-02T08:00:00+07:00')).toBe(400);
+  expect(await mkShift('2026-12-01T07:00:00+07:00', '2026-12-01T21:00:00+07:00')).toBe(201);
+});
+
+test('the staff edit form (PATCH) suspends a coordinator, whose next request is refused', async () => {
+  const body = JSON.stringify({ role: 'coordinator', status: 'SUSPENDED', zones: ['LAW-2'] });
+  expect((await h().staff.update(await as('coord', `/api/admin/staff/${ids.coord}`, { method: 'PATCH', body }), ids.coord)).status).toBe(403);
+  expect((await h().staff.update(await as('admin', `/api/admin/staff/${ids.coord}`, { method: 'PATCH', body }), ids.coord)).status).toBe(200);
+  expect((await h().staff.list(await as('coord', '/api/admin/staff'))).status).toBe(401);
+});

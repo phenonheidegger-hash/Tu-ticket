@@ -8,9 +8,12 @@ const LINK_CODE_DAYS = 7;
 const hashCode = (code: string): string => createHash('sha256').update(code).digest('hex');
 
 // One-time link for a staff member to bind their LINE account. Valid for 7 days.
+// Only the newest link works: issuing one revokes that staff member's earlier unused
+// links, so a link sent to the wrong person can be cancelled by issuing a new one.
 export async function createLinkCode(db: Queryable, staffId: string, now: Date): Promise<string> {
   const code = randomBytes(24).toString('base64url');
   const expires = new Date(now.getTime() + LINK_CODE_DAYS * 86400_000);
+  await db.query(`update staff_link_codes set used_at = $2 where staff_id = $1 and used_at is null`, [staffId, now]);
   await db.query(
     `insert into staff_link_codes (code_hash, staff_id, created_at, expires_at) values ($1, $2, $3, $4)`,
     [hashCode(code), staffId, now, expires],
@@ -44,7 +47,10 @@ export async function consumeLinkCode(db: Pool, code: string, lineUserId: string
       row.staff_id,
       lineUserId,
     ]);
-    await c.query(`update staff_link_codes set used_at = $2 where code_hash = $1`, [hashCode(code), now]);
+    await c.query(`update staff_link_codes set used_at = $2 where staff_id = $1 and used_at is null`, [
+      row.staff_id,
+      now,
+    ]);
     return 'LINKED';
   });
 }

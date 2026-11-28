@@ -48,3 +48,12 @@ test('an expired code (over 7 days) is refused', async () => {
 test('an unknown code is refused', async () => {
   expect(await consumeLinkCode(pool, 'nope', 'U_x', t0)).toBe('UNKNOWN');
 });
+
+test('issuing a new code revokes the older unused one, so a leaked old link cannot take over the account', async () => {
+  const leaked = await createLinkCode(pool, staffB, t0);
+  const fresh = await createLinkCode(pool, staffB, t0);
+  expect(await consumeLinkCode(pool, leaked, 'U_intruder', t0)).toBe('USED');
+  expect(await lineIdOf(staffB)).toBe('U_b_old');
+  expect(await consumeLinkCode(pool, fresh, 'U_b_new', t0)).toBe('LINKED');
+  expect(await lineIdOf(staffB)).toBe('U_b_new');
+});

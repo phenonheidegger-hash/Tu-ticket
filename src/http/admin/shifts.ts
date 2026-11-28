@@ -8,6 +8,19 @@ interface ShiftInput {
   endAt?: string;
 }
 
+// Shifts must sit inside the cron hours (07:00–21:00 Bangkok, one calendar day),
+// otherwise an unanswered card would wait until the next morning's first tick.
+const BKK_MS = 7 * 3600_000;
+const SHIFT_FIRST_MIN = 7 * 60;
+const SHIFT_LAST_MIN = 21 * 60;
+function withinCronHours(start: Date, end: Date): boolean {
+  const s = new Date(start.getTime() + BKK_MS);
+  const e = new Date(end.getTime() + BKK_MS);
+  if (s.toISOString().slice(0, 10) !== e.toISOString().slice(0, 10)) return false;
+  const minutes = (d: Date) => d.getUTCHours() * 60 + d.getUTCMinutes() + (d.getUTCSeconds() > 0 ? 1 : 0);
+  return minutes(s) >= SHIFT_FIRST_MIN && minutes(e) <= SHIFT_LAST_MIN;
+}
+
 export function shiftHandlers(ctx: AdminCtx) {
   return {
     async create(req: Request): Promise<Response> {
@@ -21,6 +34,9 @@ export function shiftHandlers(ctx: AdminCtx) {
       const end = new Date(b.endAt);
       if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
         return fail(400, 'เวลาเริ่มต้องมาก่อนเวลาจบ');
+      }
+      if (!withinCronHours(start, end)) {
+        return fail(400, 'เวรต้องอยู่ในวันเดียวกัน ระหว่าง 07:00–21:00 น. (ช่วงที่ระบบส่งต่องานอัตโนมัติ)');
       }
       const db = ctx.getDeps().db;
       const staff = await db.query(`select 1 from staff where id = $1`, [b.staffId]);

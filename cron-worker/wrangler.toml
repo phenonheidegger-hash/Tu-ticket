@@ -2,9 +2,11 @@ name = "classroom-ticket-cron"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 
-# Every minute from 07:00 to 20:59 Bangkok time (00:00–13:59 UTC).
+# Every minute from 07:00 to 21:15 Bangkok time (00:00–14:15 UTC). Shifts must end
+# by 21:00; the extra 15 minutes let the last 5-minute answer windows close and
+# pass on or escalate instead of waiting until morning.
 [triggers]
-crons = ["* 0-13 * * *"]
+crons = ["* 0-13 * * *", "0-15 14 * * *"]
 
 [vars]
 # Set to the deployed app, e.g. https://<project>.vercel.app/api/cron/tick

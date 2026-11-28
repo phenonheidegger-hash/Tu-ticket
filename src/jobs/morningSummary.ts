@@ -75,7 +75,10 @@ export async function sendMorningSummaries(deps: LineDeps, now: Date): Promise<n
     });
     if (res.ok) {
       sent++;
-    } else {
+    } else if (res.reason === 'OTHER') {
+      // The notifier already retried 5xx/network errors; release the claim so the
+      // next tick tries again. Quota and not-a-friend will not fix themselves today,
+      // so the claim stays and the day is skipped.
       await deps.db.query(`delete from daily_summaries_sent where staff_id = $1 and summary_date = $2::date`, [
         staffId,
         date,

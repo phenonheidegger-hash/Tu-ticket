@@ -71,3 +71,5 @@ form.inline label { display: flex; flex-direction: column; font-size: 0.82rem; g
   nav.side a { padding: 0.35rem 0.6rem; }
   main { padding: 1rem; }
 }
+details summary { cursor: pointer; color: var(--tls-red); margin-top: 4px; }
+details[open] { margin-top: 6px; }
