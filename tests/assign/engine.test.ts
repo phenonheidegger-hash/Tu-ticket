@@ -136,3 +136,23 @@ test('supervisor override reassigns an escalated ticket and logs it', async () =
   );
   expect(ev.rows[0].actor).toBe('supervisor1');
 });
+
+test('a supervisor can take a ticket back from a staff member who accepted but has not arrived (review fix 8)', async () => {
+  const a1 = (await dispatchNext(pool, ticketId, t0))!;
+  await pool.query(`update assignments set status = 'ACCEPTED', accepted_at = now() where id = $1`, [a1.id]);
+  await pool.query(`update tickets set status = 'ACCEPTED' where id = $1`, [ticketId]);
+
+  const forced = await overrideAssign(pool, ticketId, staffB, 'supervisor1');
+  expect(forced.staffId).toBe(staffB);
+  const old = (await pool.query('select status from assignments where id = $1', [a1.id])).rows[0];
+  expect(old.status).toBe('REPLACED');
+  const t = (await pool.query('select status from tickets where id = $1', [ticketId])).rows[0];
+  expect(t.status).toBe('NOTIFIED');
+});
+
+test('a supervisor cannot take a ticket from someone already on site (review fix 8)', async () => {
+  const a1 = (await dispatchNext(pool, ticketId, t0))!;
+  await pool.query(`update assignments set status = 'ARRIVED', arrived_at = now() where id = $1`, [a1.id]);
+  await pool.query(`update tickets set status = 'ON_SITE' where id = $1`, [ticketId]);
+  await expect(overrideAssign(pool, ticketId, staffB, 'supervisor1')).rejects.toThrow(/ON_SITE/);
+});

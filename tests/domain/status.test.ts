@@ -9,8 +9,12 @@ test('ticket follows the main happy path', () => {
   expect(canTransitionTicket('RESOLVED', 'CLOSED')).toBe(true);
 });
 
-test('ticket cannot move backwards', () => {
-  expect(canTransitionTicket('ACCEPTED', 'NOTIFIED')).toBe(false);
+test('ticket cannot move backwards once on site', () => {
+  expect(canTransitionTicket('ON_SITE', 'NOTIFIED')).toBe(false);
+});
+
+test('an accepted ticket can return to NOTIFIED only through a supervisor override (review fix 8)', () => {
+  expect(canTransitionTicket('ACCEPTED', 'NOTIFIED')).toBe(true);
 });
 
 test('escalated ticket can be taken by a supervisor override', () => {

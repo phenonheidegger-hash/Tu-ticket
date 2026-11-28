@@ -38,17 +38,49 @@ export function buildTicketCard(ticket: TicketView, assignmentId: string): Recor
               displayText: 'รับงาน',
             },
           },
-          {
-            type: 'button',
-            style: 'secondary',
-            action: {
-              type: 'postback',
-              label: 'ไม่ว่าง',
-              data: `action=DECLINE&aid=${assignmentId}`,
-              displayText: 'ไม่ว่าง',
-            },
-          },
+          // Two reasons, so a decline because of another room is kept apart from a plain one.
+          declineButton(assignmentId, 'UNAVAILABLE_OTHER_ROOM', 'ไม่ว่าง (ดูห้องอื่น)'),
+          declineButton(assignmentId, 'UNAVAILABLE_OTHER', 'ไม่ว่าง (อื่นๆ)'),
         ],
+      },
+    },
+  };
+}
+
+function declineButton(assignmentId: string, reason: string, label: string): Record<string, unknown> {
+  return {
+    type: 'button',
+    style: 'secondary',
+    action: {
+      type: 'postback',
+      label,
+      data: `action=DECLINE&aid=${assignmentId}&reason=${reason}`,
+      displayText: label,
+    },
+  };
+}
+
+// Sent after accept: the buttons the staff member uses on site.
+export function buildProgressCard(assignmentId: string): Record<string, unknown> {
+  const button = (action: string, label: string) => ({
+    type: 'button',
+    style: action === 'DONE' ? 'primary' : 'secondary',
+    action: { type: 'postback', label, data: `action=${action}&aid=${assignmentId}`, displayText: label },
+  });
+  return {
+    type: 'flex',
+    altText: 'อัปเดตสถานะงาน',
+    contents: {
+      type: 'bubble',
+      body: {
+        type: 'box',
+        layout: 'vertical',
+        contents: [{ type: 'text', text: 'รับงานแล้ว เมื่อถึงห้องหรือเสร็จงาน กดปุ่มด้านล่าง', wrap: true }],
+      },
+      footer: {
+        type: 'box',
+        layout: 'vertical',
+        contents: [button('ARRIVED', 'ถึงห้องแล้ว'), button('DONE', 'เสร็จ')],
       },
     },
   };

@@ -109,3 +109,14 @@ test('an unregistered LINE user is treated as an internal reporter (students and
   });
   expect(res.kind).toBe('TICKET');
 });
+
+test('an approved presenter reporting their own room today needs no session id (review fix 3)', async () => {
+  const res = await handleReport(pool, {
+    reporterLineId: 'U_guest',
+    roomId,
+    category: 'AIR',
+    urgency: 'normal',
+    today,
+  });
+  expect(res.kind).toBe('TICKET');
+});

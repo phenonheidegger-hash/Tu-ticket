@@ -12,7 +12,9 @@ export type AssignmentStatus =
 const ticketTransitions: Record<TicketStatus, TicketStatus[]> = {
   NEW: ['NOTIFIED', 'ESCALATED', 'CANCELLED'],
   NOTIFIED: ['ACCEPTED', 'ESCALATED', 'CANCELLED'],
-  ACCEPTED: ['EN_ROUTE', 'ON_SITE', 'CANCELLED'],
+  // ACCEPTED -> NOTIFIED: a supervisor takes the ticket back from a staff member who
+  // accepted but has not arrived (review fix 8). On-site tickets are not taken back.
+  ACCEPTED: ['EN_ROUTE', 'ON_SITE', 'CANCELLED', 'NOTIFIED'],
   EN_ROUTE: ['ON_SITE', 'CANCELLED'],
   ON_SITE: ['RESOLVED'],
   RESOLVED: ['CLOSED'],

@@ -102,13 +102,13 @@ export async function overrideAssign(
 ): Promise<Assignment> {
   return withTx(db, async (c) => {
     const ticket = await lockTicket(c, ticketId);
-    if (ticket.status !== 'NOTIFIED' && ticket.status !== 'ESCALATED') {
+    if (ticket.status !== 'NOTIFIED' && ticket.status !== 'ESCALATED' && ticket.status !== 'ACCEPTED') {
       throw new Error(`cannot override a ticket in status ${ticket.status}`);
     }
 
     const pending = await c.query(
       `update assignments set status = 'REPLACED', overridden_by = $2
-        where ticket_id = $1 and status = 'SENT'
+        where ticket_id = $1 and status in ('SENT', 'ACCEPTED')
         returning id`,
       [ticketId, actor],
     );
@@ -128,6 +128,7 @@ export async function overrideAssign(
       [ticketId, staffId, parent],
     );
     if (ticket.status === 'ESCALATED') await moveTicket(c, ticketId, 'ESCALATED', 'NOTIFIED');
+    if (ticket.status === 'ACCEPTED') await moveTicket(c, ticketId, 'ACCEPTED', 'NOTIFIED');
     const assignment = toAssignment(ins.rows[0]);
     await writeEvent(c, {
       ticketId,

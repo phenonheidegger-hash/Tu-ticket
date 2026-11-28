@@ -18,6 +18,8 @@ export interface StaffActionDeps {
   // Called with the substitute's assignment id after a decline, once the
   // transaction has committed, so the caller can push the substitute's card.
   onDispatched?: (assignmentId: string) => Promise<void>;
+  // Called with the ticket id when a decline leaves nobody to take it (review fix 2).
+  onEscalated?: (ticketId: string) => Promise<void>;
 }
 
 async function moveTicket(c: PoolClient, ticketId: string, from: TicketStatus, to: TicketStatus): Promise<void> {
@@ -33,6 +35,7 @@ export async function handleStaffAction(
   input: StaffActionInput,
 ): Promise<{ result: StaffActionResult }> {
   let substitute: string | null = null;
+  let escalatedTicket: string | null = null;
 
   const result = await withTx(db, async (c): Promise<StaffActionResult> => {
     const base = await c.query(
@@ -57,6 +60,24 @@ export async function handleStaffAction(
     switch (input.action) {
       case 'ACCEPT': {
         if (status === 'ACCEPTED') return 'ALREADY';
+        // Ruling (review fix 5): if the last candidate timed out and the ticket was
+        // escalated, a late accept from that same person is honoured, because nobody
+        // else holds the ticket. Only the latest attempt qualifies.
+        if (ticketStatus === 'ESCALATED' && status === 'TIMED_OUT') {
+          const latest = await c.query(
+            `select id from assignments where ticket_id = $1 order by created_at desc, id desc limit 1`,
+            [ticketId],
+          );
+          if (String(latest.rows[0].id) === input.assignmentId) {
+            await c.query(
+              `update assignments set status = 'ACCEPTED', accepted_at = $2 where id = $1`,
+              [input.assignmentId, input.at],
+            );
+            await moveTicket(c, ticketId, 'ESCALATED', 'ACCEPTED');
+            await writeEvent(c, { ticketId, assignmentId: input.assignmentId, actor: 'staff', action: 'LATE_ACCEPTED' });
+            return 'OK';
+          }
+        }
         if (status !== 'SENT' || ticketStatus !== 'NOTIFIED') return 'REASSIGNED';
         await c.query(
           `update assignments set status = 'ACCEPTED', accepted_at = $2 where id = $1`,
@@ -84,6 +105,7 @@ export async function handleStaffAction(
         });
         const next = await dispatchNext(c, ticketId, input.at);
         if (next) substitute = next.id;
+        else escalatedTicket = ticketId;
         return 'OK';
       }
 
@@ -135,5 +157,6 @@ export async function handleStaffAction(
   });
 
   if (substitute && deps.onDispatched) await deps.onDispatched(substitute);
+  if (escalatedTicket && deps.onEscalated) await deps.onEscalated(escalatedTicket);
   return { result };
 }

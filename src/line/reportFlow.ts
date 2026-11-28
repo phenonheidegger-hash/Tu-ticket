@@ -68,20 +68,29 @@ export async function handleReport(db: Queryable, input: ReportInput): Promise<R
 
   const presenter = { id: String(pres.rows[0].id), status: pres.rows[0].status as PresenterRow['status'] };
   const room = await db.query('select id from rooms where id = $1', [input.roomId]);
+  // With a session id, use that session. Without one (the webhook never passes it),
+  // find this presenter's session in this room on today's Bangkok date (review fix 3).
   let session: SessionRow | null = null;
-  if (input.sessionId) {
-    const s = await db.query(
-      `select id, room_id, start_at, external_presenter_id from sessions where id = $1`,
-      [input.sessionId],
-    );
-    if (s.rowCount) {
-      session = {
-        id: String(s.rows[0].id),
-        roomId: String(s.rows[0].room_id),
-        startAt: s.rows[0].start_at,
-        externalPresenterId: s.rows[0].external_presenter_id ? String(s.rows[0].external_presenter_id) : null,
-      };
-    }
+  const found = input.sessionId
+    ? await db.query(
+        `select id, room_id, start_at, external_presenter_id from sessions where id = $1`,
+        [input.sessionId],
+      )
+    : await db.query(
+        `select id, room_id, start_at, external_presenter_id from sessions
+          where room_id = $1 and external_presenter_id = $2
+            and (start_at at time zone 'Asia/Bangkok')::date = ($3::timestamptz at time zone 'Asia/Bangkok')::date
+          order by start_at limit 1`,
+        [input.roomId, presenter.id, input.today],
+      );
+  if (found.rowCount) {
+    const s = found.rows[0];
+    session = {
+      id: String(s.id),
+      roomId: String(s.room_id),
+      startAt: s.start_at,
+      externalPresenterId: s.external_presenter_id ? String(s.external_presenter_id) : null,
+    };
   }
 
   const check = canReport(presenter, { id: input.roomId }, session, input.today);

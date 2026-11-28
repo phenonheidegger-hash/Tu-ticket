@@ -3,6 +3,13 @@ import { parseCsv } from './csv.js';
 
 export const SCHEDULE_COLUMNS = ['room_code', 'start_at', 'end_at', 'program_code', 'instructor_name'];
 
+// A time with no offset is school (Bangkok, UTC+7) time. Without this, the server's
+// own time zone decides, and a UTC container shifts every class by 7 hours.
+export function parseSchoolTime(raw: string): Date {
+  const hasOffset = /(Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+  return new Date(hasOffset ? raw : `${raw}+07:00`);
+}
+
 export interface ImportResult {
   batchId: string;
   created: number;
@@ -52,8 +59,8 @@ export async function importSchedule(
     for (let i = 0; i < data.length; i++) {
       const row = i + 1;
       const [roomCode, startRaw, endRaw, programCode, instructor] = data[i].map((c) => c.trim());
-      const start = new Date(startRaw);
-      const end = new Date(endRaw);
+      const start = parseSchoolTime(startRaw);
+      const end = parseSchoolTime(endRaw);
       if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
         result.errors.push({ row, message: 'invalid start or end time' });
         continue;

@@ -62,3 +62,16 @@ test('the batch is recorded with the importing admin', async () => {
   expect(b.name).toBe('ภาคต้น');
   expect(b.actor).toBe('admin1');
 });
+
+test('a time without an offset is read as Bangkok time, not server-local time (review fix 9)', async () => {
+  const csv = [header, 'LAW-202,2026-12-01T09:00:00,2026-12-01T12:00:00,PHD,"Prof A"'].join('\n');
+  const old = process.env.TZ;
+  process.env.TZ = 'UTC'; // the Docker image runs in UTC; this machine is in Bangkok
+  try {
+    await importSchedule(pool, Buffer.from(csv, 'utf8'), 'x', 'admin1');
+  } finally {
+    process.env.TZ = old;
+  }
+  const row = (await pool.query('select start_at from sessions')).rows[0];
+  expect(row.start_at.toISOString()).toBe('2026-12-01T02:00:00.000Z');
+});

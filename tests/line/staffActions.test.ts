@@ -121,3 +121,14 @@ test('arrive then done closes the ticket and closes the room visit', async () =>
     .rows[0];
   expect(visit.left_at.getTime()).toBe(done.getTime());
 });
+
+test('a late accept is honoured when the ticket was escalated and nobody else holds it (review fix 5)', async () => {
+  const { ticketId, a1 } = await ticketWithFirst();
+  await pool.query('delete from shifts where staff_id = $1', [staffB]);
+  expect(await handleTimeout(pool, a1, fiveMin)).toBe('ESCALATED');
+
+  const res = await handleStaffAction(pool, {}, { lineUserId: 'UA', assignmentId: a1, action: 'ACCEPT', at: fiveMin });
+  expect(res.result).toBe('OK');
+  const t = (await pool.query('select status from tickets where id = $1', [ticketId])).rows[0];
+  expect(t.status).toBe('ACCEPTED');
+});
