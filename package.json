@@ -4,19 +4,28 @@
   "private": true,
   "description": "LINE OA ticket system for classroom incidents (law faculty)",
   "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
     "test": "vitest run",
-    "build": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "license": "UNLICENSED",
   "type": "module",
   "dependencies": {
     "@line/bot-sdk": "^11.4.0",
+    "@vercel/functions": "^3.12.0",
     "fastify": "^5.12.8",
-    "pg": "^8.23.1"
+    "next": "^16.4.6",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "embedded-postgres": "^19.0.0-beta.20",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
