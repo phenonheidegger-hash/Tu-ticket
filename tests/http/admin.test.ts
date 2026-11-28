@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'vitest';
 import type { Pool } from 'pg';
 import { startTestDb } from '../helpers/testDb.js';
 import { createAdminHandlers } from '../../src/http/admin/index.js';
@@ -218,4 +218,52 @@ test('the class list refuses ranges longer than 2 months', async () => {
     p,
   );
   expect(res.status).toBe(400);
+});
+
+describe('categories', () => {
+  afterEach(async () => {
+    await pool.query(`delete from categories where code not in ('computer', 'facility', 'internet', 'other')`);
+    await pool.query(`update categories set bring = '{}', active = true`);
+    await pool.query(`update categories set label = 'internet' where code = 'internet'`);
+  });
+  const patch = async (who: string, code: string, body: object) =>
+    h().categories.update(await as(who, `/api/admin/categories/${code}`, { method: 'PATCH', body: JSON.stringify(body) }), code);
+
+  test("admins edit a category's bring list; coordinators can only read", async () => {
+    expect((await h().categories.list(await as('coord', '/api/admin/categories'))).status).toBe(200);
+    expect((await patch('coord', 'internet', { bring: ['สาย LAN'] })).status).toBe(403);
+    expect((await patch('admin', 'internet', { bring: ['สาย LAN', 'เราเตอร์สำรอง'], label: 'อินเทอร์เน็ต' })).status).toBe(200);
+    const list = await (await h().categories.list(await as('admin', '/api/admin/categories'))).json();
+    expect(list.find((c: { code: string }) => c.code === 'internet')).toMatchObject({ label: 'อินเทอร์เน็ต', bring: ['สาย LAN', 'เราเตอร์สำรอง'] });
+    expect((await pool.query(`select action from admin_audit`)).rows.map((r) => r.action)).toEqual(['category.update']);
+    expect((await h().categories.list(await as('worker', '/api/admin/categories'))).status).toBe(403);
+  });
+
+  test('the bring list is trimmed, blank lines dropped, and capped at 20 items of 80 characters', async () => {
+    expect((await patch('admin', 'computer', { bring: ['  สาย HDMI  ', '', '   ', 'อะแดปเตอร์'] })).status).toBe(200);
+    expect((await pool.query(`select bring from categories where code = 'computer'`)).rows[0].bring).toEqual(['สาย HDMI', 'อะแดปเตอร์']);
+    expect((await patch('admin', 'computer', { bring: Array.from({ length: 21 }, (_, i) => `x${i}`) })).status).toBe(400);
+    expect((await patch('admin', 'computer', { bring: ['ก'.repeat(81)] })).status).toBe(400);
+    expect((await patch('admin', 'computer', { bring: 'not a list' })).status).toBe(400);
+  });
+
+  test('the other category cannot be switched off; others can', async () => {
+    expect((await patch('admin', 'other', { active: false })).status).toBe(400);
+    expect((await patch('admin', 'facility', { active: false })).status).toBe(200);
+    expect((await patch('admin', 'nope', { active: false })).status).toBe(404);
+  });
+
+  test('a new category code must match the pattern and be unique', async () => {
+    const create = async (body: object) =>
+      (await h().categories.create(await as('admin', '/api/admin/categories', { method: 'POST', body: JSON.stringify(body) }))).status;
+    expect(await create({ code: 'Audio Visual', label: 'ภาพและเสียง' })).toBe(400);
+    expect(await create({ code: 'av', label: '' })).toBe(400);
+    expect(await create({ code: 'av', label: 'ภาพและเสียง', bring: ['รีโมท'], sortOrder: 5 })).toBe(201);
+    expect(await create({ code: 'av', label: 'ซ้ำ' })).toBe(409);
+    expect((await pool.query(`select label, bring, sort_order from categories where code = 'av'`)).rows[0]).toEqual({
+      label: 'ภาพและเสียง',
+      bring: ['รีโมท'],
+      sort_order: 5,
+    });
+  });
 });

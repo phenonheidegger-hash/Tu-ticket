@@ -64,6 +64,12 @@ async function main() {
   await db.query(`insert into assignments (ticket_id, staff_id, status, sent_at) values ($1, $2, 'SENT', now())`, [t1, somchai]);
   await db.query(`insert into tickets (room_id, reporter_type, reporter_line_id, category, urgency, status) values ($1, 'internal', 'U_s', 'AIR', 'urgent', 'ESCALATED')`, [r305]);
   await db.query(`insert into external_presenters (name, contact, status) values ('ผศ.ดร.วิทยากร ภายนอก', 'guest@example.org', 'PENDING')`);
+  // Round 2: a category bring list, symptom notes, and an approved presenter with a class.
+  await db.query(`update categories set bring = '{สาย LAN,เราเตอร์สำรอง,โน้ตบุ๊กทดสอบ}' where code = 'internet'`);
+  const t3 = await one(`insert into tickets (room_id, reporter_type, reporter_line_id, category, status) values ($1, 'internal', 'U_s2', 'internet', 'NOTIFIED') returning id`, [r211]);
+  await db.query(`insert into ticket_notes (ticket_id, reporter_line_id, text) values ($1, 'U_s2', 'เน็ตหลุดทั้งห้อง wifi ขึ้นแต่เข้าเว็บไม่ได้ ลองรีสตาร์ทเครื่องแล้ว'), ($1, 'U_s3', 'ต่อสาย LAN ก็ไม่ได้')`, [t3]);
+  const guest = await one(`insert into external_presenters (name, contact, status, line_user_id) values ('อ.ภายนอก ทดสอบ', 'line', 'APPROVED', 'U_guest') returning id`);
+  await db.query(`update sessions set external_presenter_id = $1 where room_id = $2`, [guest, r305]);
 
   const now = new Date();
   const out = {

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import type { Pool } from 'pg';
 import { startTestDb } from '../helpers/testDb.js';
-import { staffKpi } from '../../src/kpi/metrics.js';
+import { doneByCategory, staffKpi } from '../../src/kpi/metrics.js';
 
 let pool: Pool;
 let stop: () => Promise<void>;
@@ -97,4 +97,24 @@ test('a staff member with no activity gets zeros and null medians', async () => 
   expect(k.accepted).toBe(0);
   expect(k.medianResponseSec).toBeNull();
   expect(k.onSiteSecByRoom).toEqual({});
+});
+
+test('doneByCategory counts closed work per category; old free-text categories count as อื่น ๆ', async () => {
+  const room = (await pool.query(`insert into rooms (building, room_no, zone) values ('LAW', '501', 'LAW-5') returning id`)).rows[0].id;
+  const s = (await pool.query(`insert into staff (name) values ('K') returning id`)).rows[0].id;
+  const other = (await pool.query(`insert into staff (name) values ('L') returning id`)).rows[0].id;
+  const ticket = async (category: string) =>
+    (await pool.query(`insert into tickets (room_id, reporter_type, reporter_line_id, category) values ($1, 'internal', 'U', $2) returning id`, [room, category])).rows[0].id;
+  const done = async (staff: string, category: string, at: string) =>
+    pool.query(`insert into assignments (ticket_id, staff_id, status, done_at) values ($1, $2, 'DONE', $3)`, [await ticket(category), staff, at]);
+  await done(s, 'internet', '2026-11-30T03:00:00Z');
+  await done(s, 'internet', '2026-11-30T04:00:00Z');
+  await done(s, 'MIC', '2026-11-30T05:00:00Z');
+  await done(s, 'other', '2026-11-30T06:00:00Z');
+  await done(s, 'computer', '2026-12-05T03:00:00Z'); // outside the range
+  await done(other, 'facility', '2026-11-30T03:00:00Z'); // someone else
+  expect(await doneByCategory(pool, s, from, to)).toEqual([
+    { label: 'internet', count: 2 },
+    { label: 'อื่น ๆ', count: 2 },
+  ]);
 });

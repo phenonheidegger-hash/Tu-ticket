@@ -45,7 +45,7 @@ export function ActionButton(props: {
 type Field = {
   name: string;
   label: string;
-  type?: 'text' | 'number' | 'datetime-local' | 'select' | 'list';
+  type?: 'text' | 'number' | 'datetime-local' | 'select' | 'list' | 'lines';
   options?: { value: string; label: string }[];
   required?: boolean;
   // Pre-filled value for edit forms. Fields left empty are not sent, so an edit
@@ -53,8 +53,9 @@ type Field = {
   defaultValue?: string;
 };
 
-// Posts the fields as JSON. "list" fields are comma-separated into arrays;
-// datetime-local values are sent as Bangkok time (+07:00).
+// Posts the fields as JSON. "list" fields are comma-separated into arrays and
+// "lines" fields (a textarea) give one item per line; an emptied "lines" field is
+// sent as an empty list. datetime-local values are sent as Bangkok time (+07:00).
 export function JsonForm(props: { url: string; method?: 'POST' | 'PATCH'; fields: Field[]; submit: string }) {
   const [error, setError] = useState('');
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -63,6 +64,10 @@ export function JsonForm(props: { url: string; method?: 'POST' | 'PATCH'; fields
     const body: Record<string, unknown> = {};
     for (const f of props.fields) {
       const raw = String(fd.get(f.name) ?? '').trim();
+      if (f.type === 'lines') {
+        body[f.name] = raw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+        continue;
+      }
       if (!raw) continue;
       if (f.type === 'number') body[f.name] = Number(raw);
       else if (f.type === 'list') body[f.name] = raw.split(',').map((s) => s.trim()).filter(Boolean);
@@ -86,6 +91,8 @@ export function JsonForm(props: { url: string; method?: 'POST' | 'PATCH'; fields
                 </option>
               ))}
             </select>
+          ) : f.type === 'lines' ? (
+            <textarea name={f.name} rows={4} defaultValue={f.defaultValue} placeholder="บรรทัดละหนึ่งรายการ" />
           ) : (
             <input
               name={f.name}

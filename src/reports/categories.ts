@@ -52,7 +52,7 @@ export async function ticketSummary(db: Queryable, ticketId: string): Promise<Ti
   const row = (
     await db.query(
       `select t.category, c.label, coalesce(c.bring, '{}') as bring,
-              (select n.text from ticket_notes n where n.ticket_id = t.id order by n.created_at, n.id limit 1) as first_note,
+              (select n.text from ticket_notes n where n.ticket_id = t.id order by n.seq limit 1) as first_note,
               (select count(*)::int from ticket_notes n where n.ticket_id = t.id) as notes
          from tickets t left join categories c on c.code = t.category
         where t.id = $1`,

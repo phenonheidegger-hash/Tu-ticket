@@ -1,4 +1,4 @@
-import { staffKpi } from '../../../src/kpi/metrics.js';
+import { doneByCategory, staffKpi } from '../../../src/kpi/metrics.js';
 import { currentBangkokMonth, monthRange } from '../../../src/http/admin/me.js';
 import { getDeps } from '../../../src/http/deps.js';
 import { requirePage } from '../../../src/http/pageUser.js';
@@ -19,6 +19,7 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
   const month = asked && /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : currentBangkokMonth(new Date());
   const { from, to } = monthRange(month);
   const k = await staffKpi(getDeps().db, user.id, from, to);
+  const byCategory = await doneByCategory(getDeps().db, user.id, from, to);
   const monthLabel = new Intl.DateTimeFormat('th-TH', { month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' }).format(from);
 
   const cards: [string, string | number][] = [
@@ -51,6 +52,21 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
           </div>
         ))}
       </div>
+      <h2>งานที่ปิดได้ตามหมวด</h2>
+      {byCategory.length === 0 ? (
+        <p className="muted">ยังไม่มีงานที่ปิดในเดือนนี้</p>
+      ) : (
+        <table>
+          <tbody>
+            {byCategory.map((c) => (
+              <tr key={c.label}>
+                <td>{c.label}</td>
+                <td className="num">{c.count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <h2>เวลาที่อยู่หน้างานแยกตามห้อง</h2>
       {Object.keys(k.onSiteSecByRoom).length === 0 ? (
         <p className="muted">ยังไม่มีข้อมูลในเดือนนี้</p>

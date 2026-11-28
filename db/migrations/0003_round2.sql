@@ -23,9 +23,11 @@ create table ticket_notes (
   reporter_line_id text not null,
   text text not null check (char_length(text) between 1 and 500),
   line_message_id text,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  -- Insertion order: notes written in one transaction share created_at.
+  seq bigint generated always as identity
 );
-create index ticket_notes_ticket_idx on ticket_notes (ticket_id, created_at);
+create index ticket_notes_ticket_idx on ticket_notes (ticket_id, seq);
 create unique index ticket_notes_message_idx on ticket_notes (line_message_id) where line_message_id is not null;
 create index ticket_notes_created_idx on ticket_notes (created_at);
 

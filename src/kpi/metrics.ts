@@ -66,3 +66,27 @@ export async function staffKpi(db: Queryable, staffId: string, from: Date, to: D
     unclosedCount: r.unclosed,
   };
 }
+
+// Work this staff member closed in [from, to), per category of the ticket.
+// Tickets from before round 2 have free-text categories; they count as "other".
+export async function doneByCategory(
+  db: Queryable,
+  staffId: string,
+  from: Date,
+  to: Date,
+): Promise<{ label: string; count: number }[]> {
+  const rows = (
+    await db.query(
+      `select coalesce(c.label, o.label) as label, min(coalesce(c.sort_order, o.sort_order)) as sort, count(*)::int as n
+         from assignments a
+         join tickets t on t.id = a.ticket_id
+         left join categories c on c.code = t.category
+         cross join (select label, sort_order from categories where code = 'other') o
+        where a.staff_id = $1 and a.done_at >= $2 and a.done_at < $3
+        group by 1
+        order by sort, label`,
+      [staffId, from, to],
+    )
+  ).rows;
+  return rows.map((r) => ({ label: r.label, count: r.n }));
+}

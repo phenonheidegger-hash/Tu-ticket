@@ -21,7 +21,7 @@ export async function openTickets(db: Queryable): Promise<OpenTicketRow[]> {
     await db.query(
       `select t.id, t.status, t.category, t.urgency, t.created_at, r.building, r.room_no,
               cur.staff_name, cur.assignment_status, c.label as category_label,
-              (select n.text from ticket_notes n where n.ticket_id = t.id order by n.created_at, n.id limit 1) as first_note
+              (select n.text from ticket_notes n where n.ticket_id = t.id order by n.seq limit 1) as first_note
          from tickets t
          join rooms r on r.id = t.room_id
          left join categories c on c.code = t.category

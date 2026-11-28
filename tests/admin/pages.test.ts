@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { startTestDb } from '../helpers/testDb.js';
 import { navFor, pageAccess } from '../../src/admin/pageAccess.js';
 import { onDutyNow, openTickets } from '../../src/admin/boards.js';
+import { ticketSummary } from '../../src/reports/categories.js';
 
 test('without a signed-in user every admin page sends you to LINE Login', () => {
   expect(pageAccess(null, '/admin')).toBe('LOGIN');
@@ -26,7 +27,7 @@ test('the coordinator menu has presenters but no staff or import entries; the ad
   expect(coord).not.toContain('นำเข้าตารางเรียน');
   expect(navFor('admin').map((n) => n.href)).toEqual([
     '/admin', '/admin/on-duty', '/admin/calendar', '/admin/rooms', '/admin/staff',
-    '/admin/shifts', '/admin/presenters', '/admin/import', '/admin/me',
+    '/admin/shifts', '/admin/presenters', '/admin/categories', '/admin/import', '/admin/me',
   ]);
   for (const n of navFor('coordinator')) expect(pageAccess({ id: 'c', name: 'C', role: 'coordinator' }, n.href)).toBe('OK');
 });
@@ -74,4 +75,24 @@ test('open tickets show the category label and a symptom cut to 80 characters; o
   const byCat = Object.fromEntries(rows.map((r) => [r.category, r]));
   expect(byCat.computer).toMatchObject({ categoryLabel: 'คอมพิวเตอร์', description: 'ข'.repeat(80) + '…' });
   expect(byCat.MIC).toMatchObject({ categoryLabel: 'MIC', description: null });
+});
+
+test('the categories page is in the menu for managers only', () => {
+  expect(navFor('coordinator').map((n) => n.href)).toContain('/admin/categories');
+  expect(navFor('shift_supervisor').map((n) => n.href)).toContain('/admin/categories');
+  expect(navFor('staff').map((n) => n.href)).not.toContain('/admin/categories');
+  expect(pageAccess({ id: 's', name: 'S', role: 'staff' }, '/admin/categories')).toBe('FORBIDDEN');
+});
+
+test('the first symptom is the one written first, even when two notes share a timestamp', async () => {
+  const room = (await pool.query(`insert into rooms (building, room_no, zone) values ('LAW', '303', 'LAW-3') returning id`)).rows[0].id;
+  const t = (await pool.query(`insert into tickets (room_id, reporter_type, reporter_line_id, category) values ($1, 'internal', 'U', 'internet') returning id`, [room])).rows[0].id;
+  for (let i = 0; i < 5; i++) {
+    await pool.query(
+      `insert into ticket_notes (ticket_id, reporter_line_id, text, created_at) values ($1, 'U', $2, '2026-12-01T02:00:00Z')`,
+      [t, `note ${i}`],
+    );
+  }
+  expect((await openTickets(pool)).find((r) => r.id === String(t))!.description).toBe('note 0');
+  expect((await ticketSummary(pool, String(t))).firstNote).toBe('note 0');
 });

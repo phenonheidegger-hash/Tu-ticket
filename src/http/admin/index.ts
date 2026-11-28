@@ -1,3 +1,4 @@
+import { categoryHandlers } from './categories.js';
 import type { AdminCtx } from './context.js';
 import { importHandler } from './importSchedule.js';
 import { meHandlers } from './me.js';
@@ -18,6 +19,7 @@ export function createAdminHandlers(ctx: AdminCtx) {
     shifts: shiftHandlers(ctx),
     presenters: presenterHandlers(ctx),
     tickets: ticketHandlers(ctx),
+    categories: categoryHandlers(ctx),
     importSchedule: importHandler(ctx),
     me: meHandlers(ctx),
   };
