@@ -77,3 +77,22 @@ export async function verifyIdToken(
   if (!body.sub) throw new Error('ID token has no subject');
   return { lineUserId: body.sub };
 }
+
+// A LIFF app's ID token (liff.getIDToken()). LINE's verify endpoint checks the
+// signature, expiry and that it was issued for our LINE Login channel; LIFF gives
+// no way to set a nonce, so none is checked.
+export async function verifyLiffIdToken(
+  channelId: string,
+  idToken: string,
+  fetchFn: typeof fetch,
+): Promise<{ lineUserId: string }> {
+  const res = await fetchFn(VERIFY_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ id_token: idToken, client_id: channelId }).toString(),
+  });
+  if (!res.ok) throw new Error(`LINE verify endpoint answered ${res.status}`);
+  const body = (await res.json()) as { sub?: string };
+  if (!body.sub) throw new Error('ID token has no subject');
+  return { lineUserId: body.sub };
+}
