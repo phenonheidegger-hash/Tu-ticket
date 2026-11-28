@@ -15,7 +15,16 @@ export function cookieValue(req: Request, name: string): string | null {
 // request, so a role change or suspension takes effect at once.
 export async function getCurrentUser(db: Queryable, req: Request, secret: string, now: Date): Promise<AdminUser | null> {
   const token = cookieValue(req, SESSION_COOKIE);
-  if (!token) return null;
+  return token ? userFromSessionToken(db, token, secret, now) : null;
+}
+
+// Shared by API requests (cookie header) and server-rendered pages (cookie store).
+export async function userFromSessionToken(
+  db: Queryable,
+  token: string,
+  secret: string,
+  now: Date,
+): Promise<AdminUser | null> {
   const session = await readSession(token, secret, now);
   if (!session) return null;
   const row = (
