@@ -83,6 +83,10 @@ export function presenterHandlers(ctx: AdminCtx) {
       if (sets.length === 0) return fail(400, 'ไม่มีข้อมูลที่จะแก้ไข');
       const db = ctx.getDeps().db;
       await db.query(`update external_presenters set ${sets.join(', ')} where id = $1`, [id, ...values]);
+      // A link already sent must not undo a suspension: cancel unused ones.
+      if (b.status === 'SUSPENDED') {
+        await db.query(`update staff_link_codes set used_at = $2 where presenter_id = $1 and used_at is null`, [id, clock(ctx)]);
+      }
       await writeAudit(db, {
         actor: user.id,
         action: 'presenter.update',

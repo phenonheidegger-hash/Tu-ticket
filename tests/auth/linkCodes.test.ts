@@ -85,3 +85,9 @@ test("a new presenter link revokes that presenter's older one", async () => {
   await createPresenterLinkCode(pool, p, t0);
   expect(await consumeLinkCode(pool, old, 'U_guest', t0)).toBe('USED');
 });
+
+test('linking a suspended presenter binds LINE but keeps them suspended', async () => {
+  const p = (await pool.query(`insert into external_presenters (name, status) values ('Guest', 'SUSPENDED') returning id`)).rows[0].id;
+  expect(await consumeLinkCode(pool, await createPresenterLinkCode(pool, p, t0), 'U_guest', t0)).toBe('PRESENTER_LINKED');
+  expect((await pool.query('select status from external_presenters where id = $1', [p])).rows[0].status).toBe('SUSPENDED');
+});

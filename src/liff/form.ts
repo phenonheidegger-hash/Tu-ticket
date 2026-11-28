@@ -24,3 +24,40 @@ export function validateForm(f: { roomId: string | null; category: string | null
   if (d.length > MAX_SYMPTOM) return `อาการยาวเกิน ${MAX_SYMPTOM} ตัวอักษร`;
   return null;
 }
+
+// LIFF ID tokens expire; ask LINE for a new one when less than a minute is left.
+export function isTokenFresh(expSec: number | undefined, nowMs: number): boolean {
+  return typeof expSec === 'number' && expSec * 1000 - nowMs > 60_000;
+}
+
+export interface Draft {
+  roomId: string | null;
+  category: string | null;
+  description: string;
+  urgent: boolean;
+}
+
+interface DraftStorage {
+  getItem(k: string): string | null;
+  setItem(k: string, v: string): void;
+  removeItem(k: string): void;
+}
+
+const DRAFT_KEY = 'liff-report-draft';
+
+// Keeps what was typed across a LINE re-login (sessionStorage in the page).
+export function saveDraft(storage: DraftStorage, draft: Draft): void {
+  storage.setItem(DRAFT_KEY, JSON.stringify(draft));
+}
+
+export function takeDraft(storage: DraftStorage): Draft | null {
+  const raw = storage.getItem(DRAFT_KEY);
+  storage.removeItem(DRAFT_KEY);
+  if (!raw) return null;
+  try {
+    const d = JSON.parse(raw) as Draft;
+    return typeof d.description === 'string' ? d : null;
+  } catch {
+    return null;
+  }
+}

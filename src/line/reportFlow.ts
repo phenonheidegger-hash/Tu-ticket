@@ -113,6 +113,10 @@ async function openOrMerge(
       [input.roomId, input.category, CLOSED_STATUSES],
     );
     const existing = open.rows[0]?.id;
+    // A later "urgent" report raises the open ticket; it never lowers it.
+    if (existing && input.urgency === 'urgent') {
+      await c.query(`update tickets set urgency = 'urgent', updated_at = now() where id = $1`, [existing]);
+    }
     const ticketId = existing
       ? String(existing)
       : (

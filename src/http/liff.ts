@@ -20,6 +20,7 @@ const json = (body: unknown, status = 200) =>
 const NOT_LINE = () => json({ error: 'กรุณาเปิดฟอร์มจากเมนูใน LINE' }, 401);
 const PENDING_TEXT = 'บัญชีของคุณอยู่ระหว่างรอการอนุมัติจากเจ้าหน้าที่ จึงยังไม่สามารถแจ้งปัญหาได้';
 const SUSPENDED_TEXT = 'บัญชีวิทยากรของคุณถูกระงับ กรุณาติดต่อเจ้าหน้าที่';
+const NO_CLASS_TODAY = 'แจ้งได้เฉพาะในวันที่มีคาบสอนของคุณ';
 
 // The two endpoints behind the LIFF report form. The caller is identified only by
 // the LIFF ID token, verified with LINE on every request.
@@ -67,6 +68,7 @@ export function createLiffHandlers(o: LiffOptions) {
         [pres.id, now],
       )
     ).rows;
+    if (classes.length === 0) return json({ mode: 'blocked', message: NO_CLASS_TODAY });
     const seen = new Set<string>();
     const rooms = classes
       .filter((c) => !seen.has(String(c.id)) && seen.add(String(c.id)))

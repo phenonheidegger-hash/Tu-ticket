@@ -187,3 +187,12 @@ test("a suspended presenter's report is rejected", async () => {
   expect(res.kind).toBe('REJECTED');
   expect(await count('tickets')).toBe(0);
 });
+
+test('an urgent report merged into an open normal ticket makes the ticket urgent', async () => {
+  const first = await report();
+  await report({ reporterLineId: 'U_other', urgency: 'urgent' });
+  if (first.kind !== 'TICKET') throw new Error('ticket');
+  expect((await pool.query('select urgency from tickets where id = $1', [first.ticketId])).rows[0].urgency).toBe('urgent');
+  await report({ reporterLineId: 'U_third', urgency: 'normal' });
+  expect((await pool.query('select urgency from tickets where id = $1', [first.ticketId])).rows[0].urgency).toBe('urgent');
+});

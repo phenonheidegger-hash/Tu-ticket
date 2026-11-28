@@ -1,7 +1,15 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { filterRooms, MAX_SYMPTOM, validateForm, type RoomOption } from '../../../src/liff/form.js';
+import {
+  filterRooms,
+  isTokenFresh,
+  MAX_SYMPTOM,
+  saveDraft,
+  takeDraft,
+  validateForm,
+  type RoomOption,
+} from '../../../src/liff/form.js';
 
 type Liff = typeof import('@line/liff').default;
 type Context =
@@ -19,7 +27,6 @@ const OUTSIDE_LINE = 'กรุณาเปิดฟอร์มจากเม�
 // chat would reach the webhook and become a second report.
 export function ReportForm({ liffId }: { liffId: string }) {
   const [liff, setLiff] = useState<Liff | null>(null);
-  const [token, setToken] = useState<string | null>(null);
   const [ctx, setCtx] = useState<Context | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -49,9 +56,16 @@ export function ReportForm({ liffId }: { liffId: string }) {
         const body = (await res.json()) as Context;
         if (cancelled) return;
         setLiff(sdk);
-        setToken(idToken);
         setCtx(body);
         if (body.mode !== 'blocked' && body.suggestedRoomId) setRoomId(body.suggestedRoomId);
+        // Back from a re-login: put back what was typed.
+        const draft = takeDraft(window.sessionStorage);
+        if (draft && body.mode !== 'blocked') {
+          if (draft.roomId && body.rooms.some((r) => r.id === draft.roomId)) setRoomId(draft.roomId);
+          setCategory(draft.category);
+          setDescription(draft.description);
+          setUrgent(draft.urgent);
+        }
       } catch {
         if (!cancelled) setFatal(OUTSIDE_LINE);
       }
@@ -65,10 +79,23 @@ export function ReportForm({ liffId }: { liffId: string }) {
   const shown = useMemo(() => filterRooms(rooms, query), [rooms, query]);
   const chosen = rooms.find((r) => r.id === roomId) ?? null;
 
+  // LIFF ID tokens expire. Keep the typed text, sign in to LINE again, and come back.
+  function relogin() {
+    saveDraft(window.sessionStorage, { roomId, category, description, urgent });
+    liff!.logout();
+    liff!.login({ redirectUri: window.location.href });
+  }
+
   async function submit() {
     const problem = validateForm({ roomId, category, description });
     if (problem) {
       setError(problem);
+      return;
+    }
+    if (!liff) return;
+    const token = liff.getIDToken();
+    if (!token || !isTokenFresh(liff.getDecodedIDToken()?.exp, Date.now())) {
+      relogin();
       return;
     }
     setError(null);
@@ -79,6 +106,10 @@ export function ReportForm({ liffId }: { liffId: string }) {
         headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
         body: JSON.stringify({ roomId, category, description: description.trim(), urgent }),
       });
+      if (res.status === 401) {
+        relogin();
+        return;
+      }
       const body = (await res.json()) as { message?: string; error?: string };
       if (res.ok && body.message) setDone(body.message);
       else setError(body.error ?? 'ส่งไม่สำเร็จ กรุณาลองใหม่');

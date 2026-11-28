@@ -176,3 +176,9 @@ test('a duplicate through the form answers มีผู้แจ้งเรื�
   expect(await count('tickets')).toBe(1);
   expect(await count('ticket_notes')).toBe(2);
 });
+
+test('a presenter with no class today is told so instead of getting an empty form', async () => {
+  await pool.query(`update sessions set start_at = start_at + interval '3 days', end_at = end_at + interval '3 days'`);
+  const body = await (await h().context(ctxReq('tok-guest'))).json();
+  expect(body).toEqual({ mode: 'blocked', message: 'แจ้งได้เฉพาะในวันที่มีคาบสอนของคุณ' });
+});

@@ -4,6 +4,7 @@ import { startTestDb } from '../helpers/testDb.js';
 import { createAdminHandlers } from '../../src/http/admin/index.js';
 import { signSession } from '../../src/auth/session.js';
 import type { Notifier, PushResult } from '../../src/line/notifier.js';
+import { consumeLinkCode } from '../../src/auth/linkCodes.js';
 
 const base = 'https://app.example';
 const secret = 'session-secret-for-tests-0123456789';
@@ -265,5 +266,17 @@ describe('categories', () => {
       bring: ['รีโมท'],
       sort_order: 5,
     });
+  });
+});
+
+test("suspending a presenter cancels their unused link, so it cannot reinstate them", async () => {
+  const p = (await pool.query(`insert into external_presenters (name) values ('X') returning id`)).rows[0].id;
+  const link = await (await h().presenters.linkCode(await as('coord', `/api/admin/presenters/${p}/link-code`, { method: 'POST' }), p)).json();
+  const code = String(link.url).split('/link/')[1];
+  await h().presenters.update(await as('coord', `/api/admin/presenters/${p}`, { method: 'PATCH', body: JSON.stringify({ status: 'SUSPENDED' }) }), p);
+  expect(await consumeLinkCode(pool, code, 'U_wrong_person', now)).toBe('USED');
+  expect((await pool.query('select status, line_user_id from external_presenters where id = $1', [p])).rows[0]).toEqual({
+    status: 'SUSPENDED',
+    line_user_id: null,
   });
 });

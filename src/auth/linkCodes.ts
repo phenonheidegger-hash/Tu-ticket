@@ -65,10 +65,16 @@ export async function consumeLinkCode(db: Pool, code: string, lineUserId: string
     if (isStaff) {
       await c.query(`update staff set line_user_id = $2, line_blocked_at = null where id = $1`, [target.id, lineUserId]);
     } else {
-      await c.query(`update external_presenters set line_user_id = $2, status = 'APPROVED' where id = $1`, [
-        target.id,
-        lineUserId,
-      ]);
+      // Linking approves a pending presenter; a suspended one stays suspended.
+      await c.query(
+        `update external_presenters set line_user_id = $2,
+                status = case when status = 'PENDING' then 'APPROVED' else status end
+          where id = $1`,
+        [
+          target.id,
+          lineUserId,
+        ],
+      );
     }
     await c.query(`update staff_link_codes set used_at = $2 where ${target.column} = $1 and used_at is null`, [
       target.id,
