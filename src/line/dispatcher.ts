@@ -10,6 +10,8 @@ export interface LineDeps {
   db: Pool;
   notifier: Notifier;
   now?: () => Date;
+  // Public address of the web app, used for links in messages (APP_BASE_URL).
+  baseUrl?: string;
 }
 
 const STAFF_ACTIONS: StaffAction[] = ['ACCEPT', 'DECLINE', 'ARRIVED', 'DONE'];
