@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { dispatchNext, withTx } from '../assign/engine.js';
 import { writeEvent, type Queryable } from '../events/writeEvent.js';
 import { buildTicketCard } from './flex.js';
@@ -5,7 +6,10 @@ import { buildTicketCard } from './flex.js';
 export type PushResult = { ok: true } | { ok: false; reason: 'NOT_FRIEND' | 'QUOTA' | 'OTHER' };
 
 export interface Notifier {
-  push(lineUserId: string, messages: object[]): Promise<PushResult>;
+  // push: messages the system sends on its own (cards, notices, summaries).
+  push(lineUserId: string, messages: object[], opts?: { retryKey?: string }): Promise<PushResult>;
+  // reply: answers to something the user just did; free of the push quota.
+  reply(replyToken: string, messages: object[]): Promise<PushResult>;
 }
 
 export type NotifyOutcome = 'SENT' | 'REASSIGNED' | 'ESCALATED' | 'NOOP';
@@ -27,8 +31,8 @@ export async function notifyAssignment(
   now: Date,
 ): Promise<NotifyOutcome> {
   const loaded = await deps.db.query(
-    `select a.status, a.ticket_id, t.category, t.urgency, t.created_at,
-            r.building, r.room_no, s.line_user_id
+    `select a.status, a.ticket_id, a.push_retry_key, t.category, t.urgency, t.created_at,
+            r.building, r.room_no, s.line_user_id, s.line_blocked_at
        from assignments a
        join tickets t on t.id = a.ticket_id
        join rooms r on r.id = t.room_id
@@ -50,7 +54,23 @@ export async function notifyAssignment(
     assignmentId,
   );
 
-  const result = await deps.notifier.push(row.line_user_id, [card]);
+  // LINE rule: never push to a missing or blocked user; treat it as a failed push.
+  let result: PushResult;
+  if (!row.line_user_id || row.line_blocked_at) {
+    result = { ok: false, reason: 'NOT_FRIEND' };
+  } else {
+    // One retry key per card, kept on the assignment, so any later re-push of the
+    // same card (the sweep) cannot deliver it twice.
+    let retryKey: string = row.push_retry_key;
+    if (!retryKey) {
+      const set = await deps.db.query(
+        `update assignments set push_retry_key = coalesce(push_retry_key, $2) where id = $1 returning push_retry_key`,
+        [assignmentId, randomUUID()],
+      );
+      retryKey = set.rows[0].push_retry_key;
+    }
+    result = await deps.notifier.push(row.line_user_id, [card], { retryKey });
+  }
   if (result.ok) {
     await writeEvent(deps.db, { ticketId: row.ticket_id, assignmentId, actor: 'system', action: 'PUSHED' });
     return 'SENT';

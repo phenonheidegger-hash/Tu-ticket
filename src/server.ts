@@ -3,16 +3,14 @@ import type { Pool } from 'pg';
 import { mountAdmin } from './admin/app.js';
 import type { AdminUser } from './admin/auth.js';
 import { registerCalendar } from './routes/calendar.js';
-import { createLineHandler, notifyAndSchedule } from './line/dispatcher.js';
+import { createLineHandler, pushAssignment } from './line/dispatcher.js';
 import { handleWebhook } from './line/webhook.js';
 import type { Notifier } from './line/notifier.js';
-import type { JobQueue } from './jobs/queue.js';
 
 export interface ServerConfig {
   db: Pool;
   channelSecret: string;
   notifier: Notifier;
-  queue: JobQueue;
   feedSecret: string;
   // Supplies the signed-in admin for a request. Until the sign-in is decided,
   // a deployment must pass one; the default in the entry point refuses everyone.
@@ -24,7 +22,7 @@ export interface ServerConfig {
 // encapsulated context, so the JSON admin routes keep the normal parser.
 export async function buildServer(cfg: ServerConfig): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
-  const handle = createLineHandler({ db: cfg.db, notifier: cfg.notifier, queue: cfg.queue });
+  const handle = createLineHandler({ db: cfg.db, notifier: cfg.notifier });
 
   await app.register(async (scope) => {
     scope.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_req, body, done) => {
@@ -47,7 +45,7 @@ export async function buildServer(cfg: ServerConfig): Promise<FastifyInstance> {
     resolveUser: cfg.resolveUser,
     // A supervisor's override must push the new card, or the chosen staff never hears of it.
     onAssigned: (assignmentId) =>
-      notifyAndSchedule({ db: cfg.db, notifier: cfg.notifier, queue: cfg.queue }, assignmentId),
+      pushAssignment({ db: cfg.db, notifier: cfg.notifier }, assignmentId),
   });
   registerCalendar(app, cfg.db, cfg.feedSecret);
   return app;

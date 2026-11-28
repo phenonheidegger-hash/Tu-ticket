@@ -3,7 +3,6 @@ import type { Pool } from 'pg';
 import { startTestDb } from '../helpers/testDb.js';
 import { sweepStuck } from '../../src/jobs/worker.js';
 import type { Notifier, PushResult } from '../../src/line/notifier.js';
-import type { JobQueue } from '../../src/jobs/queue.js';
 
 // Review fix 6: a crash between dispatch and push, or a failed timer, must not leave
 // a ticket stuck. The sweeper re-pushes unpushed assignments and times out lapsed ones.
@@ -17,13 +16,7 @@ const notifier: Notifier = {
     pushed.push({ to });
     return { ok: true };
   },
-};
-const jobs: { name: string }[] = [];
-const queue: JobQueue = {
-  send: async (name) => {
-    jobs.push({ name });
-    return 'job';
-  },
+  reply: async (): Promise<PushResult> => ({ ok: true }),
 };
 
 beforeAll(async () => {
@@ -35,7 +28,6 @@ afterAll(async () => {
 
 beforeEach(async () => {
   pushed = [];
-  jobs.length = 0;
   await pool.query(
     'truncate events, phone_views, room_visits, assignments, tickets, shifts, staff, rooms restart identity cascade',
   );
@@ -74,7 +66,7 @@ test('an assignment that was never pushed is pushed by the sweep', async () => {
     )
   ).rows[0].id;
 
-  const n = await sweepStuck({ db: pool, notifier, queue, now: () => clock }, clock);
+  const n = await sweepStuck({ db: pool, notifier, now: () => clock }, clock);
 
   expect(n).toBe(1);
   expect(pushed.map((p) => p.to)).toEqual(['UA']);
@@ -99,7 +91,7 @@ test('a pushed assignment whose window lapsed without a timer is timed out by th
     [ticket, asg, new Date(now.getTime() - 9 * 60_000)],
   );
 
-  await sweepStuck({ db: pool, notifier, queue, now: () => now }, now);
+  await sweepStuck({ db: pool, notifier, now: () => now }, now);
 
   const status = (await pool.query('select status from assignments where id = $1', [asg])).rows[0].status;
   expect(status).toBe('TIMED_OUT');

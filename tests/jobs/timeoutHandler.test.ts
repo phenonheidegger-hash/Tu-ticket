@@ -1,9 +1,8 @@
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
 import type { Pool } from 'pg';
 import { startTestDb } from '../helpers/testDb.js';
 import { dispatchNext } from '../../src/assign/engine.js';
 import { handleTimeout } from '../../src/jobs/timeoutHandler.js';
-import { scheduleTimeout, type JobQueue } from '../../src/jobs/queue.js';
 import { timeoutMinutes } from '../../src/settings.js';
 
 let pool: Pool;
@@ -94,15 +93,4 @@ test('a second timer for the same assignment is a no-op', async () => {
 test('timeout minutes default to 5 for both urgency levels', () => {
   expect(timeoutMinutes('normal')).toBe(5);
   expect(timeoutMinutes('urgent')).toBe(5);
-});
-
-test('scheduleTimeout enqueues a delayed job with the timeout in seconds', async () => {
-  const send = vi.fn().mockResolvedValue('job-1');
-  const queue: JobQueue = { send };
-  await scheduleTimeout(queue, 'T1', 'A1', 5);
-  expect(send).toHaveBeenCalledWith(
-    'assignment-timeout',
-    { ticketId: 'T1', assignmentId: 'A1' },
-    { startAfter: 300 },
-  );
 });

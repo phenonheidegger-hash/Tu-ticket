@@ -4,7 +4,6 @@ import { startTestDb } from '../helpers/testDb.js';
 import { createLineHandler } from '../../src/line/dispatcher.js';
 import { processTimeout } from '../../src/jobs/worker.js';
 import type { Notifier, PushResult } from '../../src/line/notifier.js';
-import type { JobQueue } from '../../src/jobs/queue.js';
 
 // Review fixes 1, 2, 4: the progress card after accept, a reply for every staff
 // button press, and escalation that reaches the coordinators.
@@ -19,8 +18,9 @@ const notifier: Notifier = {
     pushed.push({ to, messages: messages as any[] });
     return { ok: true };
   },
+  // These events carry no reply token, so answers fall back to push and land in `pushed`.
+  reply: async (): Promise<PushResult> => ({ ok: true }),
 };
-const queue: JobQueue = { send: async () => 'job' };
 
 beforeAll(async () => {
   ({ pool, stop } = await startTestDb());
@@ -52,7 +52,7 @@ const texts = (to: string) =>
   pushed.filter((p) => p.to === to).flatMap((p) => p.messages.filter((m) => m.type === 'text').map((m) => m.text as string));
 
 test('accepting sends the progress card with arrived and done buttons (review fix 1)', async () => {
-  const handle = createLineHandler({ db: pool, notifier, queue, now: () => t0 });
+  const handle = createLineHandler({ db: pool, notifier, now: () => t0 });
   await handle(text('U_student', 'แจ้ง LAW-205 MIC'));
   const aid = (await pool.query(`select id from assignments where status = 'SENT'`)).rows[0].id;
   await handle(post('UA', `action=ACCEPT&aid=${aid}`));
@@ -62,12 +62,12 @@ test('accepting sends the progress card with arrived and done buttons (review fi
 });
 
 test('every staff press gets a reply, including a late tap after the ticket moved on (review fix 4)', async () => {
-  const handle = createLineHandler({ db: pool, notifier, queue, now: () => t0 });
+  const handle = createLineHandler({ db: pool, notifier, now: () => t0 });
   await handle(text('U_student', 'แจ้ง LAW-205 MIC'));
   const a1 = (await pool.query(`select id, ticket_id from assignments where status = 'SENT'`)).rows[0];
 
   // A's window closes, B is pushed; A then taps accept on the old card.
-  await processTimeout({ db: pool, notifier, queue, now: () => t5 }, { ticketId: a1.ticket_id, assignmentId: a1.id });
+  await processTimeout({ db: pool, notifier, now: () => t5 }, { ticketId: a1.ticket_id, assignmentId: a1.id });
   await handle(post('UA', `action=ACCEPT&aid=${a1.id}`));
   expect(texts('UA').some((t) => t.includes('ส่งต่อ'))).toBe(true);
 
@@ -79,10 +79,10 @@ test('every staff press gets a reply, including a late tap after the ticket move
 
 test('when the ticket escalates, the coordinator is told and the reporter hears the truth (review fix 2)', async () => {
   await pool.query(`delete from shifts where staff_id = (select id from staff where name = 'B')`);
-  const handle = createLineHandler({ db: pool, notifier, queue, now: () => t0 });
+  const handle = createLineHandler({ db: pool, notifier, now: () => t0 });
   await handle(text('U_student', 'แจ้ง LAW-205 MIC'));
   const a1 = (await pool.query(`select id, ticket_id from assignments where status = 'SENT'`)).rows[0];
-  await processTimeout({ db: pool, notifier, queue, now: () => t5 }, { ticketId: a1.ticket_id, assignmentId: a1.id });
+  await processTimeout({ db: pool, notifier, now: () => t5 }, { ticketId: a1.ticket_id, assignmentId: a1.id });
 
   const coord = texts('UC');
   expect(coord.length).toBeGreaterThan(0);

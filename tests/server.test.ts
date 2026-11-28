@@ -16,8 +16,7 @@ beforeAll(async () => {
   app = await buildServer({
     db: pool,
     channelSecret: secret,
-    notifier: { push: async () => ({ ok: true }) },
-    queue: { send: async () => 'job' },
+    notifier: { push: async () => ({ ok: true }), reply: async () => ({ ok: true }) },
     feedSecret: 'feed-secret',
     resolveUser: async () => null,
   });

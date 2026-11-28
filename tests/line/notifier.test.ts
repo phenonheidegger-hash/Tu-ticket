@@ -62,6 +62,7 @@ function fakeNotifier(result: PushResult): Notifier & { calls: string[] } {
       calls.push(lineUserId);
       return result;
     },
+    reply: async () => ({ ok: true }),
   };
 }
 
