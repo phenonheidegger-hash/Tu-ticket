@@ -26,13 +26,14 @@
 - env: `DATABASE_URL` (Neon pooled), `LINE_CHANNEL_SECRET`, `LINE_CHANNEL_ACCESS_TOKEN`, `LINE_LOGIN_CHANNEL_ID`, `LINE_LOGIN_CHANNEL_SECRET`, `SESSION_SECRET`, `CRON_SECRET`, `FEED_SECRET`, `APP_BASE_URL`
 - ข้อความบนหน้าเว็บเป็นภาษาไทยทั้งหมด และใช้ skill `tu-law-brand-guideline` ตอนทำหน้าตา
 - เทสต์เดิมที่ยังเกี่ยวข้องต้องผ่านต่อ; พฤติกรรมสถานะ การส่งต่อ และ KPI ห้ามเปลี่ยน
+- ข้อกำหนดจากเอกสาร LINE อยู่ในสเปคข้อ 17: กัน event ซ้ำด้วย `webhookEventId`, push ทุกครั้งมี `X-Line-Retry-Key`, ไม่ push ถ้าไม่มี `line_user_id` หรือถูกบล็อก, รับมือ webhook ที่ไม่มี `userId`, เก็บ `line_api_log` 90 วัน, LINE Login ใช้ PKCE + `bot_prompt=aggressive` + `ui_locales=th`
 
 ## Review Focus
 
 1. **cron ยิงซ้อนกันในนาทีเดียว** (Cloudflare ส่งซ้ำหรือ tick ก่อนหน้ายังไม่จบ): ไม่มีการ push ซ้ำ, timeout ซ้ำ หรือสรุปเช้าซ้ำ (Task 3)
 2. **LINE Login ด้วยบัญชีที่ยังไม่ผูก, role `staff`, หรือถูกระงับระหว่างที่ session ยังไม่หมดอายุ**: เข้าหน้าแอดมินไม่ได้ และคำขอถัดไปถูกปฏิเสธทันที (Task 6)
 3. **ลิงก์ผูกบัญชีถูกใช้ซ้ำ หมดอายุ หรือ LINE นั้นผูกกับเจ้าหน้าที่อีกคนแล้ว**: ปฏิเสธ และไม่เขียนทับข้อมูลเดิม (Task 1, Task 6)
-4. **event หนึ่งใน webhook ล้มเหลวหลังตอบ 200 แล้ว**: event อื่นในชุดเดียวกันยังถูกประมวลผล และความผิดพลาดถูก log (Task 4)
+4. **event หนึ่งใน webhook ล้มเหลวหลังตอบ 200 แล้ว หรือ LINE ส่ง event เดิมซ้ำ (redelivery)**: event อื่นในชุดเดียวกันยังถูกประมวลผล, ความผิดพลาดถูก log, และ event ที่ `webhookEventId` ซ้ำไม่สร้าง ticket หรือกดรับซ้ำ (Task 4)
 5. **สรุปเช้าเมื่อ push ล้มเหลว หรือเจ้าหน้าที่มีเวรแต่ไม่มีคาบ**: ล้มเหลวแล้วลองใหม่ใน tick ถัดไป; ไม่มีคาบแล้วไม่ส่ง; tick ก่อน 07:00 ไม่ส่ง (Task 3)
 
 ---
@@ -50,6 +51,7 @@
   - `writeAudit(db: Queryable, a: { actor: string; action: string; target: string; payload?: object }): Promise<void>`
   - `createLinkCode(db: Queryable, staffId: string, now: Date): Promise<string>` — รหัสสุ่ม 24 ไบต์ base64url, หมดอายุ `now + 7 วัน`
   - `consumeLinkCode(db: Pool, code: string, lineUserId: string, now: Date): Promise<'LINKED' | 'UNKNOWN' | 'EXPIRED' | 'USED' | 'LINE_ID_TAKEN'>`
+- migration `0002_round1.sql` ยังเพิ่มสิ่งที่สเปคข้อ 17 ต้องใช้: ตาราง `line_webhook_events (webhook_event_id text primary key, received_at timestamptz)`, ตาราง `line_api_log (id, at, direction 'out'|'in', method, endpoint, status, request_id)`, คอลัมน์ `staff.line_blocked_at timestamptz null`, `assignments.push_retry_key uuid null`; และ `selectCandidates` ตัดคนที่ `line_blocked_at is not null` หรือ `line_user_id is null` ออก (เพิ่มเทสต์ใน `tests/assign/engine.test.ts`)
 
 - [ ] **Step 1: เทสต์ schema** — `admin_audit`, `staff_link_codes`, `daily_summaries_sent` มีอยู่; `update`/`delete` บน `admin_audit` ถูกปฏิเสธด้วยข้อความ `/append-only/`; `daily_summaries_sent` มี primary key `(staff_id, summary_date)`
 
@@ -90,6 +92,9 @@ expect(await consumeLinkCode(pool, 'nope', 'U_x', t0)).toBe('UNKNOWN');
   - `interface LineDeps { db: Pool; notifier: Notifier; now?: () => Date }` (ไม่มี `queue`)
   - `pushAssignment(deps: LineDeps, assignmentId: string): Promise<void>` — แทน `notifyAndSchedule`; ส่งการ์ด, ถ้ายกระดับเรียก `notifyEscalation`; ไม่ตั้ง timer
   - `processTimeout(deps: LineDeps, job: { ticketId: string; assignmentId: string })` — คงชื่อเดิม เรียก `pushAssignment` แทน
+  - `Notifier.push` รับ option `{ retryKey?: string }`; `lineNotifier` ส่งเป็น header `X-Line-Retry-Key`; `409` → `{ ok: true }`; ลองซ้ำเองสูงสุด 2 ครั้งเฉพาะ `500`/timeout ด้วย key เดิม; ทุกคำขอเขียน `line_api_log` (direction `out`, `x-line-request-id`, status)
+  - `notifyAssignment` สร้าง `push_retry_key` ให้ assignment ครั้งแรกแล้วใช้ key เดิมทุกครั้งที่ส่งการ์ดใบนั้น; ถ้าเจ้าหน้าที่ไม่มี `line_user_id` หรือ `line_blocked_at` ไม่ว่าง → ไม่เรียก LINE และถือเป็น `PUSH_FAILED_NOT_FRIEND`
+  - `createLineHandler` รับ event `follow` (ล้าง `line_blocked_at`), `unfollow` (ตั้ง `line_blocked_at = now`), `unsend` (บันทึกเท่านั้น); event ที่ไม่มี `source.userId` → reply ข้อความขอให้กดยินยอมการเข้าถึงโปรไฟล์ และไม่ทำอย่างอื่น
 - กติกา: ทุกข้อความใน `handlePostback` และ `handleText` ที่ตอบผู้กด/ผู้พิมพ์ ส่งผ่าน `reply(event.replyToken, [...])` ครั้งเดียวต่อ event (LINE ใช้ replyToken ได้ครั้งเดียว, สูงสุด 5 ข้อความ) เช่น หลัง ACCEPT ตอบ `[ข้อความ, buildProgressCard(aid)]` ในการเรียกครั้งเดียว; ถ้า event ไม่มี `replyToken` ให้ใช้ `push` แทน
 
 - [ ] **Step 1: เทสต์ reply**
@@ -105,6 +110,8 @@ expect(pushed.filter((p) => p.to === 'UA' && p.after === 'accept')).toHaveLength
 await handle(text('U_student', 'สวัสดี', 'RT2'));
 expect(replies.at(-1)!.token).toBe('RT2');
 ```
+
+- [ ] **Step 1b: เทสต์ข้อกำหนด LINE** — push การ์ดใบเดิมสองครั้ง (ครั้งแรกจำลอง timeout) ใช้ `retryKey` เดียวกัน; `409` ถือว่าสำเร็จ; เจ้าหน้าที่ที่ `line_blocked_at` ไม่ว่าง → ไม่มีการเรียก LINE และ assignment เป็น `DECLINED` พร้อม `PUSH_FAILED_NOT_FRIEND`; event `unfollow` ตั้ง `line_blocked_at`, `follow` ล้างค่า; event ที่ไม่มี `userId` → reply หนึ่งครั้งและไม่สร้าง ticket; คำขอที่ส่งไป LINE ทุกครั้งมีแถวใน `line_api_log`
 
 - [ ] **Step 2: แก้เทสต์เดิม** — ลบ `queue` ออกจาก deps ทุกไฟล์; `flow.test.ts` ไม่ตรวจ `jobs` อีก แต่ตรวจลำดับ events เหมือนเดิม; `responses.test.ts` ตรวจข้อความตอบจาก `replies` แทน `pushed`; `lineNotifier.test.ts` เพิ่มเทสต์ `reply` ผ่าน `replyMessage` (429 → QUOTA)
 
@@ -175,7 +182,8 @@ expect(await sendMorningSummaries(deps2, at('07:02'))).toBe(1);                 
   - `createWebhookHandler(opts: { getDeps: () => LineDeps; channelSecret: string; defer: (p: Promise<unknown>) => void; log?: (e: unknown) => void }): (req: Request) => Promise<Response>`
   - `createCronHandler(opts: { getDeps: () => LineDeps; cronSecret: string; now?: () => Date }): (req: Request) => Promise<Response>` — ตอบ JSON ผลของ `runTick`
 - route files: `export const runtime = 'nodejs'`; webhook ส่ง `defer = waitUntil` จาก `@vercel/functions`
-- กติกา webhook: อ่าน raw body ด้วย `await req.arrayBuffer()` ก่อนแปลง JSON; ลายเซ็นผิด → 401 ไม่เรียก deps; ถูก → ตอบ 200 ทันที แล้ว `defer` งานที่ประมวลผลทีละ event โดยแต่ละ event อยู่ใน try/catch ของตัวเอง
+- กติกา webhook: อ่าน raw body ด้วย `await req.arrayBuffer()` ก่อนแปลง JSON; ลายเซ็นผิด → 401 ไม่เรียก deps; ถูก → ตอบ 200 ทันที แล้ว `defer` งานที่ประมวลผลทีละ event โดยแต่ละ event อยู่ใน try/catch ของตัวเอง; ก่อนประมวลผลแต่ละ event ให้ `insert into line_webhook_events ... on conflict do nothing returning` ถ้าไม่ได้แถวกลับมาแปลว่าซ้ำ → ข้าม; ทุกคำขอที่รับเขียน `line_api_log` (direction `in`, path, status ที่ตอบ)
+- `runTick` (Task 3) ลบแถว `line_api_log` และ `line_webhook_events` ที่เก่ากว่า 90 วันวันละครั้ง (tick แรกหลัง 07:00 เหมือนสรุปเช้า)
 - `next.config.ts` ต้องให้ import แบบ `.js` ใน `src/` resolve ไปที่ `.ts` (webpack `resolve.extensionAlias`); ถ้า bundler ที่ใช้ไม่รองรับ ให้ตัดสินใจทางที่เล็กที่สุดและบันทึก ruling
 
 - [ ] **Step 1: เทสต์ webhook (Review Focus 4)**
@@ -186,6 +194,8 @@ expect(res.status).toBe(200);
 await deferred;                                   // งานที่ defer เสร็จแล้ว
 expect(handled).toEqual(['first', 'second']);     // event แรก throw แต่ event ที่สองยังถูกประมวลผล
 expect(logged).toHaveLength(1);
+await handler(signedRequest(sameEventIdAgain)); await deferred;   // redelivery ของ event เดิม
+expect(await countTickets()).toBe(1);                              // ไม่สร้าง ticket ซ้ำ
 expect((await handler(new Request(url, { method: 'POST', body, headers: { 'x-line-signature': 'bad' } }))).status).toBe(401);
 ```
 
@@ -232,7 +242,8 @@ expect((await handler(new Request(url, { method: 'POST', body, headers: { 'x-lin
 - Consumes: `consumeLinkCode` (Task 1)
 - Produces:
   - `signSession(staffId: string, secret: string, now: Date): Promise<string>`; `readSession(token: string, secret: string, now: Date): Promise<{ staffId: string } | null>` (exp 8 ชั่วโมง)
-  - `buildAuthorizeUrl(cfg: LoginConfig, state: string, nonce: string): string` — `https://access.line.me/oauth2/v2.1/authorize`, `response_type=code`, `scope=openid profile`
+  - `buildAuthorizeUrl(cfg: LoginConfig, state: string, nonce: string, codeChallenge: string): string` — `https://access.line.me/oauth2/v2.1/authorize`, `response_type=code`, `scope=openid profile`, `code_challenge_method=S256`, `bot_prompt=aggressive`, `ui_locales=th`
+  - `exchangeCode` ส่ง `code_verifier` ที่เก็บใน cookie `tl_oauth` ด้วย (PKCE)
   - `exchangeCode(cfg: LoginConfig, code: string, fetchFn: typeof fetch): Promise<{ idToken: string }>` — `POST https://api.line.me/oauth2/v2.1/token`
   - `verifyIdToken(cfg: LoginConfig, idToken: string, nonce: string, fetchFn: typeof fetch): Promise<{ lineUserId: string }>` — `POST https://api.line.me/oauth2/v2.1/verify` ตรวจ `nonce` ด้วย
   - `type LoginConfig = { channelId: string; channelSecret: string; redirectUri: string }`
@@ -354,7 +365,7 @@ expect((await postWithOrigin('https://evil.example')).status).toBe(403);
 
 **Interfaces:**
 - `ci.yml`: ทุก push/PR → `npm ci`, `npx tsc --noEmit`, `npm test`; push ไป `main` → job `migrate` รัน `npm run migrate` ด้วย secret `DATABASE_URL` หลังเทสต์ผ่าน
-- runbook ครอบคลุม: สร้าง Neon (pooled URL), Vercel project + env, ช่อง LINE Login ใน provider เดียวกับ Messaging API และตั้ง callback `<APP_BASE_URL>/auth/line/callback`, webhook `<APP_BASE_URL>/api/line/webhook`, `wrangler deploy` + `wrangler secret put CRON_SECRET`, `npm run seed:admin -- --name "..."`, ทดสอบหลัง deploy
+- runbook ครอบคลุม: สร้าง Neon (pooled URL), Vercel project + env, ค่าในคอนโซล LINE ทั้ง 7 ข้อตามสเปคข้อ 17 (provider เดียว, webhook + Verify + redelivery, ปิดตอบกลับอัตโนมัติ, callback `<APP_BASE_URL>/auth/line/callback`, ผูก OA กับช่อง LINE Login), `wrangler deploy` + `wrangler secret put CRON_SECRET`, `npm run seed:admin -- --name "..."`, ทดสอบหลัง deploy
 
 - [ ] **Step 1: แก้ e2e** ให้ใช้ handler จริง: webhook ที่ลงนาม → การ์ดถึง A; เลื่อนเวลา 5 นาทีแล้วเรียก cron handler → การ์ดถึง B; B กดรับผ่าน webhook → ticket `ACCEPTED`
 - [ ] **Step 2: รันให้ fail แล้วแก้จนผ่าน** — Expected: PASS

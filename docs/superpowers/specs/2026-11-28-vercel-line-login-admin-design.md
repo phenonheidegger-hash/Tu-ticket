@@ -216,6 +216,36 @@
 - **ปฏิทินในเว็บ:** ต้องมี (ข้อ 8.1)
 - **ปริมาณงาน:** วันละประมาณ 10–20 ครั้ง (ข้อ 9.1)
 
+## 17. ข้อกำหนดจากเอกสาร LINE (อ่านเมื่อ 2026-11-28)
+
+แหล่งที่อ่าน: `line/line-developers-docs-source` บน GitHub หน้า development-guidelines, receiving-messages, sending-messages, retrying-api-request, getting-user-ids ของ Messaging API และหน้า integrate-line-login, link-a-bot, verify-id-token ของ LINE Login
+
+**สิ่งที่ยืนยันว่าการออกแบบถูกแล้ว**
+- user ID เหมือนกันระหว่างช่อง LINE Login และ Messaging API เมื่ออยู่ใน provider เดียวกัน (ข้อ 3)
+- ต้องตรวจลายเซ็น webhook และห้ามจำกัดตาม IP ของ LINE
+- LINE แนะนำให้ประมวลผล webhook แบบ async (ตรงกับ `waitUntil`)
+- reply ส่งได้สูงสุด 5 ข้อความต่อครั้ง; push นับตามจำนวนผู้รับ ไม่ใช่จำนวนข้อความในคำขอ
+- ตรวจ ID token ได้ที่ `POST https://api.line.me/oauth2/v2.1/verify` ด้วย `id_token` และ `client_id`; ID token ของ web login ใช้ HS256 กับ channel secret
+
+**สิ่งที่ต้องเพิ่มในระบบ (การเลือกของผู้พัฒนาตามเอกสาร)**
+- **กัน event ซ้ำ:** LINE อาจส่ง event เดียวกันมากกว่าหนึ่งครั้ง ใช้ `webhookEventId` เป็นตัวกันซ้ำ (ตาราง `line_webhook_events`) ก่อนประมวลผล
+- **ลองส่งซ้ำอย่างปลอดภัย:** ทุก push ใส่ `X-Line-Retry-Key` (UUID) ที่เก็บไว้กับ assignment เพื่อให้ตัวกวาดงานค้างส่งซ้ำด้วย key เดิม; ได้ `409` แปลว่าส่งไปแล้ว ถือว่าสำเร็จ; ลองซ้ำเฉพาะ `500` และ timeout ส่วน `429` ต้องอ่านข้อความเพื่อแยกโควต้ากับ rate limit
+- **ห้ามส่งไปยัง user ID ที่ไม่มีอยู่:** ไม่เรียก push ถ้าเจ้าหน้าที่ไม่มี `line_user_id`; ถ้าเจ้าหน้าที่บล็อก OA (event `unfollow`) ให้บันทึก `staff.line_blocked_at` และไม่เลือกคนนั้นจนกว่าจะเพิ่มเพื่อนใหม่ (event `follow`) แล้วแจ้งแอดมินในหน้าเจ้าหน้าที่
+- **webhook ที่ไม่มี user ID:** ถ้าผู้ใช้ยังไม่ยินยอมให้เข้าถึงข้อมูลโปรไฟล์ webhook จะไม่มี `userId` ระบบต้องไม่ล้ม และตอบให้ผู้ใช้กดยินยอมก่อน
+- **event `unsend`:** ระบบไม่เก็บข้อความดิบของผู้แจ้ง (เก็บเฉพาะห้องและประเภทที่แยกออกมา) จึงไม่มีข้อความให้ลบ บันทึกว่าได้รับ event แล้วเท่านั้น
+- **เก็บ log:** สำหรับทุกคำขอที่ส่งไป LINE เก็บ `x-line-request-id`, เวลา, method, endpoint, status; สำหรับทุก webhook ที่รับ เก็บเวลา, path, status ที่ตอบ (ตาราง `line_api_log`) เก็บ 90 วันแล้วลบ (การเลือกของผู้พัฒนา ตาม PDPA)
+- **LINE Login:** ใช้ PKCE (`code_challenge`, `S256`), `bot_prompt=aggressive` เพื่อให้เจ้าหน้าที่เพิ่มเพื่อน OA ตอนผูกบัญชี และ `ui_locales=th`; ตรวจว่า `nonce` ในผลการ verify ตรงกับที่ส่งไป
+- **เพิ่มข้อมูลให้ทนต่อการเปลี่ยนแปลง:** LINE อาจเพิ่ม field หรือชนิด event ใหม่โดยไม่แจ้ง ระบบต้องข้าม event ที่ไม่รู้จักโดยไม่ error (มีอยู่แล้ว)
+
+**ค่าที่ต้องตั้งในคอนโซล (สำหรับ runbook)**
+1. **Provider เดียว** มีทั้งช่อง Messaging API (ของ LINE OA) และช่อง LINE Login
+2. **ช่อง Messaging API → แท็บ Messaging API:** ตั้ง Webhook URL เป็น `https://<โดเมน>/api/line/webhook` กด Verify, เปิด **Use webhook**, เปิด **Webhook redelivery** (ระบบกันซ้ำแล้ว), ออก channel access token
+3. **LINE Official Account Manager → ตั้งค่าการตอบกลับ:** ปิดข้อความตอบกลับอัตโนมัติ ให้ webhook เป็นผู้ตอบ
+4. **ช่อง LINE Login → แท็บ LINE Login:** ตั้ง Callback URL เป็น `https://<โดเมน>/auth/line/callback`
+5. **ช่อง LINE Login → Basic settings → Linked LINE Official Account:** เลือก LINE OA ของคณะ (ต้องเป็นผู้ดูแลทั้งช่องและ OA)
+6. ไม่ต้องขอสิทธิ์อีเมล เพราะระบบใช้แค่ `openid profile`
+7. คนที่ล็อกอินจะได้ข้อความแจ้งเตือนการล็อกอินจาก LINE ซึ่งเป็นพฤติกรรมของ LINE เอง
+
 ## 15. สิ่งที่ผู้ใช้ต้องเตรียมเอง (ไม่ขวางการเขียนโค้ด)
 
 - บัญชี Vercel, Neon, Cloudflare และรีโป GitHub
