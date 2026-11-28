@@ -48,8 +48,8 @@ beforeEach(async () => {
 });
 
 const handler = () => createLineHandler({ db: pool, notifier, now: () => t0 });
-const text = (userId: string | undefined, body: string, replyToken: string) => ({
-  type: 'message', replyToken, source: { type: 'user', userId }, message: { type: 'text', text: body },
+const text = (userId: string | undefined, body: string, replyToken: string, id = `M_${replyToken}`) => ({
+  type: 'message', replyToken, source: { type: 'user', userId }, message: { type: 'text', id, text: body },
 });
 const post = (userId: string, data: string, replyToken: string) => ({
   type: 'postback', replyToken, source: { type: 'user', userId }, postback: { data },
@@ -124,4 +124,27 @@ test('an assigned staff member with no LINE account fails the push without calli
   expect(row.status).toBe('DECLINED');
   expect(row.decline_reason).toBe('PUSH_FAILED_NOT_FRIEND');
   expect(pushes.some((p) => p.to === null || p.to === undefined)).toBe(false);
+});
+
+test('the chat command stores the category and symptom and pushes the card', async () => {
+  await handler()(text('U_student', 'แจ้ง LAW-205 internet เน็ตหลุดทั้งห้อง', 'RT10'));
+  expect((await pool.query('select category from tickets')).rows[0].category).toBe('internet');
+  expect((await pool.query('select text from ticket_notes')).rows[0].text).toBe('เน็ตหลุดทั้งห้อง');
+  expect(pushes).toHaveLength(1);
+});
+
+test('a duplicate in chat replies มีผู้แจ้งเรื่องนี้แล้ว and pushes nothing', async () => {
+  await handler()(text('U_student', 'แจ้ง LAW-205 internet เน็ตหลุด', 'RT11'));
+  const before = pushes.length;
+  await handler()(text('U_other', 'แจ้ง LAW-205 internet wifi ไม่ขึ้น', 'RT12'));
+  expect(JSON.stringify(replies.find((x) => x.token === 'RT12')!.messages)).toContain('มีผู้แจ้งเรื่องนี้แล้ว');
+  expect(pushes.length).toBe(before);
+});
+
+test('unsend removes only that note (Review Focus 4)', async () => {
+  await handler()(text('U_student', 'แจ้ง LAW-205 internet เน็ตหลุด', 'RT13', 'M_a'));
+  await handler()(text('U_other', 'แจ้ง LAW-205 internet โทร 0812345678', 'RT14', 'M_b'));
+  await handler()({ type: 'unsend', source: { type: 'user', userId: 'U_other' }, unsend: { messageId: 'M_b' } });
+  expect((await pool.query('select text from ticket_notes')).rows.map((r) => r.text)).toEqual(['เน็ตหลุด']);
+  expect((await pool.query('select count(*)::int as n from tickets')).rows[0].n).toBe(1);
 });

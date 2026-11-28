@@ -62,6 +62,7 @@ test('an approved presenter reporting their own room gets a ticket', async () =>
     roomId,
     sessionId: ownSessionId,
     category: 'AIR',
+    description: 'แอร์ไม่เย็น',
     urgency: 'urgent',
     today,
   });
@@ -77,6 +78,7 @@ test('an approved presenter reporting another room is refused with a Thai reason
     roomId: otherRoomId,
     sessionId: ownSessionId,
     category: 'AIR',
+    description: 'แอร์ไม่เย็น',
     urgency: 'normal',
     today,
   });
@@ -92,6 +94,7 @@ test('a pending presenter is refused until an admin approves them', async () => 
     roomId,
     sessionId: ownSessionId,
     category: 'AIR',
+    description: 'แอร์ไม่เย็น',
     urgency: 'normal',
     today,
   });
@@ -104,6 +107,7 @@ test('an unregistered LINE user is treated as an internal reporter (students and
     reporterLineId: 'U_student_new',
     roomId: otherRoomId,
     category: 'LIGHT',
+    description: 'ไฟดับ',
     urgency: 'normal',
     today,
   });
@@ -115,8 +119,64 @@ test('an approved presenter reporting their own room today needs no session id (
     reporterLineId: 'U_guest',
     roomId,
     category: 'AIR',
+    description: 'แอร์ไม่เย็น',
     urgency: 'normal',
     today,
   });
   expect(res.kind).toBe('TICKET');
+});
+
+// Round 2: one open ticket per room and category; later reports become notes.
+const report = (over: Partial<Parameters<typeof handleReport>[1]> = {}) =>
+  handleReport(pool, {
+    reporterLineId: 'U_student',
+    roomId: otherRoomId,
+    category: 'internet',
+    description: 'เน็ตหลุด',
+    urgency: 'normal',
+    today,
+    ...over,
+  });
+const count = async (table: string) => (await pool.query(`select count(*)::int as n from ${table}`)).rows[0].n;
+
+test('a second report for the same room and category while the first is open adds a note, not a ticket', async () => {
+  const first = await report();
+  const second = await report({ reporterLineId: 'U_other', description: 'wifi ไม่ขึ้น' });
+  if (first.kind !== 'TICKET' || second.kind !== 'DUPLICATE') throw new Error(`kinds ${first.kind} ${second.kind}`);
+  expect(second.ticketId).toBe(first.ticketId);
+  expect(await count('tickets')).toBe(1);
+  const notes = (await pool.query('select text from ticket_notes')).rows.map((r) => r.text);
+  expect(notes.sort()).toEqual(['wifi ไม่ขึ้น', 'เน็ตหลุด'].sort());
+});
+
+test('two reports at the same moment create one ticket (Review Focus 1)', async () => {
+  const [a, b] = await Promise.all([report(), report({ reporterLineId: 'U_other' })]);
+  expect([a.kind, b.kind].sort()).toEqual(['DUPLICATE', 'TICKET']);
+  expect(await count('tickets')).toBe(1);
+  expect(await count('ticket_notes')).toBe(2);
+});
+
+test('a report after the earlier ticket is RESOLVED opens a new ticket', async () => {
+  const first = await report();
+  if (first.kind !== 'TICKET') throw new Error('ticket');
+  await pool.query(`update tickets set status = 'RESOLVED' where id = $1`, [first.ticketId]);
+  expect((await report()).kind).toBe('TICKET');
+  expect(await count('tickets')).toBe(2);
+});
+
+test('a different category in the same room opens its own ticket', async () => {
+  await report();
+  expect((await report({ category: 'computer' })).kind).toBe('TICKET');
+  expect(await count('tickets')).toBe(2);
+});
+
+test('a presenter outside their room is rejected before any note is written', async () => {
+  const res = await report({ reporterLineId: 'U_guest' });
+  expect(res.kind).toBe('REJECTED');
+  expect(await count('ticket_notes')).toBe(0);
+});
+
+test('the note keeps the chat message id so unsend can find it', async () => {
+  await report({ lineMessageId: 'M1' });
+  expect((await pool.query('select line_message_id from ticket_notes')).rows[0].line_message_id).toBe('M1');
 });

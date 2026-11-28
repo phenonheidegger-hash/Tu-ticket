@@ -109,3 +109,21 @@ test('the tick removes LINE logs and webhook ids older than 90 days', async () =
   expect((await pool.query('select count(*)::int as n from line_api_log')).rows[0].n).toBe(1);
   expect((await pool.query(`select webhook_event_id from line_webhook_events`)).rows.map((r) => r.webhook_event_id)).toEqual(['new']);
 });
+
+test('symptom notes older than 90 days are deleted; newer ones and the ticket stay', async () => {
+  const now = new Date('2026-12-01T07:01:00+07:00');
+  const room = (await pool.query(`insert into rooms (building, room_no, zone) values ('LAW', '990', 'LAW-9') returning id`)).rows[0].id;
+  const t = (
+    await pool.query(
+      `insert into tickets (room_id, reporter_type, reporter_line_id, category, status) values ($1, 'internal', 'U1', 'internet', 'CLOSED') returning id`,
+      [room],
+    )
+  ).rows[0].id;
+  await pool.query(
+    `insert into ticket_notes (ticket_id, reporter_line_id, text, created_at) values ($1, 'U1', 'old', $2), ($1, 'U1', 'new', $3)`,
+    [t, new Date(now.getTime() - 91 * 86400_000), new Date(now.getTime() - 1 * 86400_000)],
+  );
+  await runTick({ db: pool, notifier, now: () => now }, now);
+  expect((await pool.query('select text from ticket_notes')).rows.map((r) => r.text)).toEqual(['new']);
+  expect((await pool.query('select count(*)::int as n from tickets')).rows[0].n).toBe(1);
+});

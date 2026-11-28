@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
-import { dispatchNext } from '../assign/engine.js';
-import { handleReport } from './reportFlow.js';
+import { listCategories } from '../reports/categories.js';
+import { parseReportText } from '../reports/parseText.js';
+import { submitReport } from '../reports/submit.js';
 import { notifyAssignment, type Notifier } from './notifier.js';
 import { handleStaffAction, type StaffAction, type StaffActionResult } from './staffActions.js';
 import { buildProgressCard } from './flex.js';
@@ -16,7 +17,8 @@ export interface LineDeps {
 
 const STAFF_ACTIONS: StaffAction[] = ['ACCEPT', 'DECLINE', 'ARRIVED', 'DONE'];
 const DECLINE_REASONS = ['UNAVAILABLE_OTHER_ROOM', 'UNAVAILABLE_OTHER'] as const;
-const REPORT_PATTERN = /^แจ้ง\s+(\S+)\s+(\S+)(\s+ด่วน)?\s*$/;
+const HELP_TEXT =
+  'กดเมนู "แจ้งปัญหาห้อง" เพื่อแจ้งปัญหา หรือพิมพ์: แจ้ง <รหัสห้อง> <หมวด> <อาการ> [ด่วน] เช่น "แจ้ง LAW-205 internet เน็ตหลุดทั้งห้อง"';
 
 const text = (t: string) => ({ type: 'text', text: t });
 
@@ -110,7 +112,10 @@ export function createLineHandler(deps: LineDeps): (event: any) => Promise<void>
         }
         return;
       case 'unsend':
-        // The raw text of reports is never stored, so there is nothing to delete.
+        // A symptom the reporter typed is personal data: delete it with the message.
+        if (event.unsend?.messageId) {
+          await deps.db.query(`delete from ticket_notes where line_message_id = $1`, [String(event.unsend.messageId)]);
+        }
         return;
       case 'postback':
       case 'message':
@@ -152,44 +157,29 @@ async function handlePostback(deps: LineDeps, event: any, userId: string): Promi
 }
 
 async function handleText(deps: LineDeps, event: any, userId: string, body: string): Promise<void> {
-  const m = REPORT_PATTERN.exec(body.trim());
-  if (!m) {
-    await respond(deps, event, [text('พิมพ์เพื่อแจ้งปัญหา: แจ้ง <รหัสห้อง> <ประเภท> [ด่วน] เช่น "แจ้ง LAW-205 MIC"')]);
+  const parsed = parseReportText(body, await listCategories(deps.db, { activeOnly: true }));
+  if (!parsed) {
+    await respond(deps, event, [text(HELP_TEXT)]);
     return;
   }
-  const [, roomCode, category, urgentFlag] = m;
-  const room = await deps.db.query(`select id from rooms where building || '-' || room_no = $1`, [roomCode]);
+  const room = await deps.db.query(`select id from rooms where building || '-' || room_no = $1`, [parsed.roomCode]);
   if (room.rowCount === 0) {
-    await respond(deps, event, [text(`ไม่พบห้อง ${roomCode} กรุณาตรวจรหัสห้องอีกครั้ง`)]);
+    await respond(deps, event, [text(`ไม่พบห้อง ${parsed.roomCode} กรุณาตรวจรหัสห้องอีกครั้ง`)]);
     return;
   }
 
-  const now = clock(deps);
-  const res = await handleReport(deps.db, {
-    reporterLineId: userId,
-    roomId: String(room.rows[0].id),
-    category,
-    urgency: urgentFlag ? 'urgent' : 'normal',
-    today: now,
-  });
-  if (res.kind === 'REJECTED') {
-    await respond(deps, event, [text(res.message)]);
-    return;
-  }
-
-  const next = await dispatchNext(deps.db, res.ticketId, now);
-  if (next) {
-    // Reply first: the reply token is short-lived, the card push is not.
-    await respond(deps, event, [text(`รับเรื่องแล้ว ห้อง ${roomCode} กำลังแจ้งเจ้าหน้าที่เวร`)]);
-    await pushAssignment(deps, next.id);
-    return;
-  }
-  const told = await notifyEscalation(deps, res.ticketId);
-  await respond(deps, event, [
-    text(
-      told > 0
-        ? 'รับเรื่องแล้ว ขณะนี้ยังไม่มีเจ้าหน้าที่ว่าง ได้แจ้งผู้ประสานงานและหัวหน้าเวรแล้ว'
-        : 'รับเรื่องแล้ว ขณะนี้ยังไม่มีเจ้าหน้าที่ว่าง และยังไม่มีผู้ประสานงานที่ลงทะเบียนในระบบ',
-    ),
-  ]);
+  const outcome = await submitReport(
+    deps,
+    {
+      reporterLineId: userId,
+      roomId: String(room.rows[0].id),
+      category: parsed.category,
+      description: parsed.description,
+      lineMessageId: event.message?.id ? String(event.message.id) : undefined,
+      urgency: parsed.urgent ? 'urgent' : 'normal',
+    },
+    parsed.roomCode,
+  );
+  await respond(deps, event, [text(outcome.message)]);
+  await outcome.followUp();
 }

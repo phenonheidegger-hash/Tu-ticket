@@ -1,3 +1,4 @@
+import { withTx } from '../assign/engine.js';
 import { writeEvent, type Queryable } from '../events/writeEvent.js';
 import { canReport, type ReportCheck, type PresenterRow, type SessionRow } from '../presenters/access.js';
 
@@ -31,12 +32,17 @@ export interface ReportInput {
   roomId: string;
   sessionId?: string;
   category: string;
+  // What the reporter typed (1–500 characters after trimming).
+  description: string;
+  // The chat message it came from, so an unsend can delete it.
+  lineMessageId?: string;
   urgency: 'normal' | 'urgent';
   today: Date;
 }
 
 export type ReportResult =
   | { kind: 'TICKET'; ticketId: string }
+  | { kind: 'DUPLICATE'; ticketId: string }
   | { kind: 'REJECTED'; reason: Exclude<ReportCheck, { ok: true }>['reason']; message: string };
 
 const messages: Record<Exclude<ReportCheck, { ok: true }>['reason'], string> = {
@@ -54,17 +60,7 @@ export async function handleReport(db: Queryable, input: ReportInput): Promise<R
     [input.reporterLineId],
   );
 
-  if (pres.rowCount === 0) {
-    const { ticketId } = await createTicketFromReport(db, {
-      reporterLineId: input.reporterLineId,
-      roomId: input.roomId,
-      sessionId: input.sessionId,
-      category: input.category,
-      urgency: input.urgency,
-      reporterType: 'internal',
-    });
-    return { kind: 'TICKET', ticketId };
-  }
+  if (pres.rowCount === 0) return openOrMerge(db, input, 'internal');
 
   const presenter = { id: String(pres.rows[0].id), status: pres.rows[0].status as PresenterRow['status'] };
   const room = await db.query('select id from rooms where id = $1', [input.roomId]);
@@ -97,13 +93,43 @@ export async function handleReport(db: Queryable, input: ReportInput): Promise<R
   if (!check.ok) {
     return { kind: 'REJECTED', reason: check.reason, message: messages[check.reason] };
   }
-  const { ticketId } = await createTicketFromReport(db, {
-    reporterLineId: input.reporterLineId,
-    roomId: input.roomId,
-    sessionId: input.sessionId,
-    category: input.category,
-    urgency: input.urgency,
-    reporterType: 'external',
+  return openOrMerge(db, input, 'external');
+}
+
+const CLOSED_STATUSES = ['RESOLVED', 'CLOSED', 'CANCELLED'];
+
+// One open ticket per room and category: a later report becomes a note on it. The
+// advisory lock makes two reports arriving together see each other.
+async function openOrMerge(
+  db: Queryable,
+  input: ReportInput,
+  reporterType: 'internal' | 'external',
+): Promise<ReportResult> {
+  return withTx(db, async (c) => {
+    await c.query(`select pg_advisory_xact_lock(hashtext($1))`, [`report:${input.roomId}:${input.category}`]);
+    const open = await c.query<{ id: string }>(
+      `select id from tickets where room_id = $1 and category = $2 and status <> all($3::text[])
+        order by created_at limit 1`,
+      [input.roomId, input.category, CLOSED_STATUSES],
+    );
+    const existing = open.rows[0]?.id;
+    const ticketId = existing
+      ? String(existing)
+      : (
+          await createTicketFromReport(c, {
+            reporterLineId: input.reporterLineId,
+            roomId: input.roomId,
+            sessionId: input.sessionId,
+            category: input.category,
+            urgency: input.urgency,
+            reporterType,
+          })
+        ).ticketId;
+    await c.query(
+      `insert into ticket_notes (ticket_id, reporter_line_id, text, line_message_id) values ($1, $2, $3, $4)
+       on conflict (line_message_id) where line_message_id is not null do nothing`,
+      [ticketId, input.reporterLineId, input.description.trim().slice(0, 500), input.lineMessageId ?? null],
+    );
+    return existing ? { kind: 'DUPLICATE', ticketId } : { kind: 'TICKET', ticketId };
   });
-  return { kind: 'TICKET', ticketId };
 }
