@@ -1,0 +1,40 @@
+/* LIFF form: phone first, TLS colours (yellow only as an accent), Anuphan. */
+:root {
+  --tls-red: #800020;
+  --tls-dark-red: #6b0f22;
+  --tls-grey: #3b3836;
+  --tls-white: #ffffff;
+  --line: color-mix(in srgb, var(--tls-grey) 18%, white);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--tls-white); color: var(--tls-grey); }
+.liff { font-size: 16px; line-height: 1.5; }
+.liff-form, .liff-notice { max-width: 32rem; margin: 0 auto; padding: 1rem 1rem 2rem; }
+.liff-form h1 { font-size: 1.25rem; font-weight: 500; color: var(--tls-red); margin: 0.25rem 0 1rem; }
+.liff-form h2 { font-size: 1rem; font-weight: 500; margin: 1.25rem 0 0.5rem; }
+.liff button, .liff input, .liff textarea { font: inherit; color: inherit; }
+.liff input[type='search'], .liff textarea {
+  width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 0.65rem 0.75rem; min-height: 44px;
+}
+.liff textarea { resize: vertical; }
+.liff input:focus, .liff textarea:focus, .liff button:focus-visible { outline: 2px solid var(--tls-red); outline-offset: 1px; }
+.choices { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+.choices button {
+  min-height: 44px; padding: 0.5rem 0.9rem; border: 1px solid var(--line); border-radius: 8px; background: var(--tls-white);
+}
+.choices button.on { border-color: var(--tls-red); background: var(--tls-red); color: var(--tls-white); }
+.chosen { display: flex; align-items: center; gap: 1rem; min-height: 44px; }
+.chosen strong { font-weight: 500; font-size: 1.1rem; }
+button.link { border: 0; background: none; color: var(--tls-red); text-decoration: underline; padding: 0.5rem 0; }
+.counter { text-align: right; font-size: 0.85rem; color: color-mix(in srgb, var(--tls-grey) 65%, white); }
+.urgent { display: flex; align-items: center; gap: 0.6rem; min-height: 44px; margin-top: 0.5rem; }
+.urgent input { width: 1.25rem; height: 1.25rem; accent-color: var(--tls-red); }
+button.primary {
+  display: block; width: 100%; min-height: 48px; margin-top: 1.25rem; border: 0; border-radius: 8px;
+  background: var(--tls-red); color: var(--tls-white); font-weight: 500;
+}
+button.primary:active { background: var(--tls-dark-red); }
+button.primary:disabled { opacity: 0.6; }
+.error { color: var(--tls-red); margin: 1rem 0 0; }
+.muted { color: color-mix(in srgb, var(--tls-grey) 65%, white); }
+.liff-notice { padding-top: 3rem; text-align: center; }
