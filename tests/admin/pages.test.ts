@@ -64,3 +64,14 @@ test('on duty now lists staff whose shift covers the time, without phone numbers
   expect(rows.map((r) => r.name)).toEqual(['A']);
   expect(JSON.stringify(rows)).not.toContain('0812345678');
 });
+
+test('open tickets show the category label and a symptom cut to 80 characters; old free-text categories show as-is', async () => {
+  const room = (await pool.query(`insert into rooms (building, room_no, zone) values ('LAW', '302', 'LAW-3') returning id`)).rows[0].id;
+  const t = (await pool.query(`insert into tickets (room_id, reporter_type, reporter_line_id, category) values ($1, 'internal', 'U', 'computer') returning id`, [room])).rows[0].id;
+  await pool.query(`insert into ticket_notes (ticket_id, reporter_line_id, text) values ($1, 'U', $2)`, [t, 'ข'.repeat(120)]);
+  await pool.query(`insert into tickets (room_id, reporter_type, reporter_line_id, category) values ($1, 'internal', 'U', 'MIC')`, [room]);
+  const rows = await openTickets(pool);
+  const byCat = Object.fromEntries(rows.map((r) => [r.category, r]));
+  expect(byCat.computer).toMatchObject({ categoryLabel: 'คอมพิวเตอร์', description: 'ข'.repeat(80) + '…' });
+  expect(byCat.MIC).toMatchObject({ categoryLabel: 'MIC', description: null });
+});

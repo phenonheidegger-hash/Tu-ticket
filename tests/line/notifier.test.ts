@@ -3,6 +3,7 @@ import type { Pool } from 'pg';
 import { startTestDb } from '../helpers/testDb.js';
 import { dispatchNext } from '../../src/assign/engine.js';
 import { notifyAssignment, type Notifier, type PushResult } from '../../src/line/notifier.js';
+import { notifyEscalation } from '../../src/line/dispatcher.js';
 
 let pool: Pool;
 let stop: () => Promise<void>;
@@ -110,4 +111,45 @@ test('a failed push with nobody left escalates the ticket', async () => {
   expect(outcome).toBe('ESCALATED');
   const t = (await pool.query('select status from tickets where id = $1', [ticketId])).rows[0];
   expect(t.status).toBe('ESCALATED');
+});
+
+test('the pushed card carries the category label, the first symptom and the bring list', async () => {
+  await pool.query(`update categories set bring = '{สาย HDMI}' where code = 'computer'`);
+  try {
+    const t = await pool.query(
+      `insert into tickets (room_id, reporter_type, reporter_line_id, category) values ($1, 'internal', 'U_r', 'computer') returning id`,
+      [roomId],
+    );
+    const ticketId = t.rows[0].id as string;
+    await pool.query(
+      `insert into ticket_notes (ticket_id, reporter_line_id, text, created_at) values ($1, 'U_r', 'จอไม่ติด', $2), ($1, 'U_x', 'ไม่มีภาพ', $3)`,
+      [ticketId, new Date('2026-12-01T01:59:00Z'), new Date('2026-12-01T01:59:30Z')],
+    );
+    const a1 = (await dispatchNext(pool, ticketId, t0))!;
+    const sent: unknown[] = [];
+    const n: Notifier = { push: async (_to, m) => (sent.push(m), { ok: true }), reply: async () => ({ ok: true }) };
+    await notifyAssignment({ db: pool, notifier: n }, a1.id, t0);
+    const body = JSON.stringify(sent);
+    expect(body).toContain('หมวด: คอมพิวเตอร์');
+    expect(body).toContain('อาการ: จอไม่ติด (+ อีก 1 รายการ)');
+    expect(body).toContain('• สาย HDMI');
+  } finally {
+    await pool.query(`update categories set bring = '{}' where code = 'computer'`);
+  }
+});
+
+test('escalation text includes the category label and the first symptom', async () => {
+  await pool.query(`insert into staff (name, role, line_user_id) values ('C', 'coordinator', 'UC')`);
+  const t = await pool.query(
+    `insert into tickets (room_id, reporter_type, reporter_line_id, category, urgency) values ($1, 'internal', 'U_r', 'internet', 'urgent') returning id`,
+    [roomId],
+  );
+  await pool.query(`insert into ticket_notes (ticket_id, reporter_line_id, text) values ($1, 'U_r', $2)`, [t.rows[0].id, 'ก'.repeat(100)]);
+  const sent: unknown[] = [];
+  const n: Notifier = { push: async (_to, m) => (sent.push(m), { ok: true }), reply: async () => ({ ok: true }) };
+  expect(await notifyEscalation({ db: pool, notifier: n }, String(t.rows[0].id))).toBe(1);
+  const body = JSON.stringify(sent);
+  expect(body).toContain('(internet, ด่วน)');
+  expect(body).toContain(`อาการ: ${'ก'.repeat(80)}…`);
+  expect(body).not.toContain('ก'.repeat(81));
 });

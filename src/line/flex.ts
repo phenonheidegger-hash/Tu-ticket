@@ -1,6 +1,12 @@
 export interface TicketView {
   roomLabel: string;
-  category: string;
+  categoryLabel: string;
+  // First symptom the reporter typed; null for tickets from before round 2.
+  description: string | null;
+  // The category's "what to bring" list.
+  bring: string[];
+  // Further reports merged into this ticket.
+  extraNotes: number;
   urgency: 'normal' | 'urgent';
   createdAt: Date;
 }
@@ -20,8 +26,23 @@ export function buildTicketCard(ticket: TicketView, assignmentId: string): Recor
         contents: [
           { type: 'text', text: 'แจ้งปัญหาห้องเรียน', weight: 'bold', size: 'lg' },
           { type: 'text', text: `ห้อง ${ticket.roomLabel}`, wrap: true },
-          { type: 'text', text: `ประเภท: ${ticket.category}`, wrap: true },
+          { type: 'text', text: `หมวด: ${ticket.categoryLabel}`, wrap: true },
+          ...(ticket.description
+            ? [
+                {
+                  type: 'text',
+                  text: `อาการ: ${ticket.description}${ticket.extraNotes > 0 ? ` (+ อีก ${ticket.extraNotes} รายการ)` : ''}`,
+                  wrap: true,
+                },
+              ]
+            : []),
           { type: 'text', text: `ความเร่งด่วน: ${urgencyLabel}` },
+          ...(ticket.bring.length > 0
+            ? [
+                { type: 'text', text: 'สิ่งที่ต้องเตรียม', weight: 'bold', margin: 'md' },
+                ...ticket.bring.map((item) => ({ type: 'text', text: `• ${item}`, wrap: true, size: 'sm' })),
+              ]
+            : []),
         ],
       },
       footer: {

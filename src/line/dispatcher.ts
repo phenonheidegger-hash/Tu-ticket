@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
-import { listCategories } from '../reports/categories.js';
+import { listCategories, shorten, ticketSummary } from '../reports/categories.js';
 import { parseReportText } from '../reports/parseText.js';
 import { submitReport } from '../reports/submit.js';
 import { notifyAssignment, type Notifier } from './notifier.js';
@@ -56,8 +56,10 @@ export async function notifyEscalation(deps: LineDeps, ticketId: string): Promis
       where role in ('coordinator', 'shift_supervisor') and status = 'ACTIVE'
         and line_user_id is not null and line_blocked_at is null`,
   );
+  const summary = await ticketSummary(deps.db, ticketId);
+  const symptom = summary.firstNote ? ` อาการ: ${shorten(summary.firstNote, 80)}` : '';
   const body =
-    `งานถูกยกระดับ ห้อง ${info.building} ${info.room_no} (${info.category}${info.urgency === 'urgent' ? ', ด่วน' : ''}) ` +
+    `งานถูกยกระดับ ห้อง ${info.building} ${info.room_no} (${summary.categoryLabel}${info.urgency === 'urgent' ? ', ด่วน' : ''})${symptom} ` +
     `ยังไม่มีเจ้าหน้าที่รับ กรุณาจัดการ`;
   let told = 0;
   for (const p of people.rows) {

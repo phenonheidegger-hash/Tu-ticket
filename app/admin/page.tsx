@@ -26,7 +26,8 @@ export default async function OpenTicketsPage() {
           <thead>
             <tr>
               <th>ห้อง</th>
-              <th>ประเภท</th>
+              <th>หมวด</th>
+              <th>อาการ</th>
               <th>สถานะ</th>
               <th>ผู้รับตอนนี้</th>
               <th>แจ้งเมื่อ</th>
@@ -38,8 +39,9 @@ export default async function OpenTicketsPage() {
               <tr key={t.id}>
                 <td>{t.roomLabel}</td>
                 <td>
-                  {t.category} {t.urgency === 'urgent' && <span className="badge urgent">ด่วน</span>}
+                  {t.categoryLabel} {t.urgency === 'urgent' && <span className="badge urgent">ด่วน</span>}
                 </td>
+                <td>{t.description ?? '—'}</td>
                 <td>
                   {t.status === 'ESCALATED' ? (
                     <span className="badge warn">{TICKET_STATUS[t.status]}</span>

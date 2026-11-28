@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { dispatchNext, withTx } from '../assign/engine.js';
 import { writeEvent, type Queryable } from '../events/writeEvent.js';
 import { buildTicketCard } from './flex.js';
+import { ticketSummary } from '../reports/categories.js';
 
 export type PushResult = { ok: true } | { ok: false; reason: 'NOT_FRIEND' | 'QUOTA' | 'OTHER' };
 
@@ -44,10 +45,14 @@ export async function notifyAssignment(
   const row = loaded.rows[0];
   if (row.status !== 'SENT') return 'NOOP';
 
+  const summary = await ticketSummary(deps.db, String(row.ticket_id));
   const card = buildTicketCard(
     {
       roomLabel: `${row.building} ${row.room_no}`,
-      category: row.category,
+      categoryLabel: summary.categoryLabel,
+      description: summary.firstNote,
+      bring: summary.bring,
+      extraNotes: summary.extraNotes,
       urgency: row.urgency,
       createdAt: row.created_at,
     },
