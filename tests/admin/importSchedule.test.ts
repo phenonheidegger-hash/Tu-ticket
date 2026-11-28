@@ -1,0 +1,64 @@
+import { afterAll, beforeAll, beforeEach, expect, test } from 'vitest';
+import type { Pool } from 'pg';
+import { startTestDb } from '../helpers/testDb.js';
+import { importSchedule } from '../../src/admin/importSchedule.js';
+
+let pool: Pool;
+let stop: () => Promise<void>;
+
+beforeAll(async () => {
+  ({ pool, stop } = await startTestDb());
+});
+afterAll(async () => {
+  await stop();
+});
+
+beforeEach(async () => {
+  await pool.query(
+    'truncate events, phone_views, room_visits, assignments, tickets, shifts, staff, sessions, external_presenters, import_batches, rooms, programs restart identity cascade',
+  );
+  await pool.query(`insert into rooms (building, room_no, zone) values ('LAW', '202', 'LAW-2'), ('LAW', '203', 'LAW-2')`);
+  await pool.query(`insert into programs (code, name) values ('PHD', 'Doctoral'), ('MASTER', 'Master')`);
+});
+
+const header = 'room_code,start_at,end_at,program_code,instructor_name';
+
+test('duplicate rows are skipped and overlapping rows in one room are reported as conflicts (Review Focus 4)', async () => {
+  const csv = [
+    header,
+    'LAW-202,2026-12-01T02:00:00Z,2026-12-01T05:00:00Z,PHD,"Prof A"', // created
+    'LAW-202,2026-12-01T02:00:00Z,2026-12-01T05:00:00Z,PHD,"Prof A"', // duplicate of the row above
+    'LAW-202,2026-12-01T04:00:00Z,2026-12-01T07:00:00Z,MASTER,"Prof B"', // overlaps the first row
+    'LAW-203,2026-12-01T04:00:00Z,2026-12-01T07:00:00Z,MASTER,"Prof C"', // different room: created
+  ].join('\n');
+
+  const r = await importSchedule(pool, Buffer.from(csv, 'utf8'), 'ภาคต้น', 'admin1');
+
+  expect(r.skipped).toBe(1);
+  expect(r.conflicts).toHaveLength(1);
+  expect(r.conflicts[0].row).toBe(3); // 1-based data row number (header excluded)
+  expect(r.created).toBe(2);
+  const n = (await pool.query('select count(*)::int as n from sessions')).rows[0].n;
+  expect(n).toBe(r.created);
+});
+
+test('a row with an unknown room or program is reported as an error and not stored', async () => {
+  const csv = [
+    header,
+    'LAW-999,2026-12-01T02:00:00Z,2026-12-01T05:00:00Z,PHD,"Prof A"',
+    'LAW-202,2026-12-01T02:00:00Z,2026-12-01T05:00:00Z,NOPE,"Prof A"',
+  ].join('\n');
+
+  const r = await importSchedule(pool, Buffer.from(csv, 'utf8'), 'x', 'admin1');
+
+  expect(r.created).toBe(0);
+  expect(r.errors.map((e) => e.row)).toEqual([1, 2]);
+});
+
+test('the batch is recorded with the importing admin', async () => {
+  const csv = [header, 'LAW-202,2026-12-01T02:00:00Z,2026-12-01T05:00:00Z,PHD,"Prof A"'].join('\n');
+  const r = await importSchedule(pool, Buffer.from(csv, 'utf8'), 'ภาคต้น', 'admin1');
+  const b = (await pool.query('select name, actor from import_batches where id = $1', [r.batchId])).rows[0];
+  expect(b.name).toBe('ภาคต้น');
+  expect(b.actor).toBe('admin1');
+});
