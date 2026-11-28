@@ -1,0 +1,13 @@
+name = "classroom-ticket-cron"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# Every minute from 07:00 to 20:59 Bangkok time (00:00–13:59 UTC).
+[triggers]
+crons = ["* 0-13 * * *"]
+
+[vars]
+# Set to the deployed app, e.g. https://<project>.vercel.app/api/cron/tick
+TICK_URL = "https://REPLACE-WITH-APP-DOMAIN/api/cron/tick"
+
+# CRON_SECRET is a secret, not a var: wrangler secret put CRON_SECRET
