@@ -1,4 +1,4 @@
-import type { Pool, PoolClient } from 'pg';
+import { Pool, type PoolClient } from 'pg';
 import { canTransitionTicket, type TicketStatus } from '../domain/status.js';
 import { writeEvent, type Queryable } from '../events/writeEvent.js';
 import { selectCandidates } from './candidates.js';
@@ -14,9 +14,10 @@ export interface Assignment {
 
 // Runs fn inside one transaction. A Pool gets a fresh client; a PoolClient is
 // assumed to be inside a transaction already and is used as-is.
-async function withTx<T>(db: Queryable, fn: (c: PoolClient) => Promise<T>): Promise<T> {
-  if ('connect' in db) {
-    const client = await (db as Pool).connect();
+export async function withTx<T>(db: Queryable, fn: (c: PoolClient) => Promise<T>): Promise<T> {
+  // A PoolClient also has connect(), so test for the Pool class itself.
+  if (db instanceof Pool) {
+    const client = await db.connect();
     try {
       await client.query('begin');
       const result = await fn(client);
