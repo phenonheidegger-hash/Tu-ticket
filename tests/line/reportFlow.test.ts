@@ -66,6 +66,7 @@ test('an approved presenter reporting their own room gets a ticket', async () =>
     today,
   });
   expect(res.kind).toBe('TICKET');
+  if (res.kind !== 'TICKET') throw new Error('expected a ticket');
   const row = (await pool.query('select reporter_type from tickets where id = $1', [res.ticketId])).rows[0];
   expect(row.reporter_type).toBe('external');
 });

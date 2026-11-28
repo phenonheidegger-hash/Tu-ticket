@@ -16,13 +16,12 @@ export interface AdminAppDeps {
   onAssigned?: (assignmentId: string) => Promise<void>;
 }
 
-export async function buildAdminApp(deps: AdminAppDeps): Promise<FastifyInstance> {
-  const app = Fastify({ logger: false });
+// Adds the admin routes to an existing Fastify instance (used by the server).
+export function mountAdmin(app: FastifyInstance, deps: AdminAppDeps): void {
   app.decorateRequest('adminUser', null);
   app.addHook('onRequest', async (req) => {
     req.adminUser = await deps.resolveUser(req);
   });
-
   registerRooms(app, deps.db);
   registerStaff(app, deps.db);
   registerShifts(app, deps.db);
@@ -30,5 +29,10 @@ export async function buildAdminApp(deps: AdminAppDeps): Promise<FastifyInstance
   registerPhone(app, deps.db);
   registerTickets(app, deps.db, { onAssigned: deps.onAssigned });
   registerAdminPages(app, deps.db);
+}
+
+export async function buildAdminApp(deps: AdminAppDeps): Promise<FastifyInstance> {
+  const app = Fastify({ logger: false });
+  mountAdmin(app, deps);
   return app;
 }

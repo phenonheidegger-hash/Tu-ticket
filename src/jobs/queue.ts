@@ -1,7 +1,7 @@
 // Minimal job-queue port. The production adapter wraps pg-boss (added with the
 // deployment task); tests pass a fake with the same send() shape.
 export interface JobQueue {
-  send(name: string, data: object, options?: { startAfter?: number }): Promise<unknown>;
+  send(name: string, data: object, options?: { startAfter?: number; singletonKey?: string }): Promise<unknown>;
 }
 
 export const TIMEOUT_JOB = 'assignment-timeout';
