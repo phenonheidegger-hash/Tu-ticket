@@ -11,7 +11,7 @@ export const PAGES: { href: string; label: string; roles: AdminRole[] }[] = [
   { href: '/admin/rooms', label: 'ห้อง', roles: MANAGERS },
   { href: '/admin/staff', label: 'เจ้าหน้าที่', roles: ['admin'] },
   { href: '/admin/shifts', label: 'เวร', roles: ['admin', 'shift_supervisor'] },
-  { href: '/admin/presenters', label: 'วิทยากร', roles: ['admin'] },
+  { href: '/admin/presenters', label: 'วิทยากร', roles: ['admin', 'coordinator'] },
   { href: '/admin/import', label: 'นำเข้าตารางเรียน', roles: ['admin'] },
   { href: '/admin/me', label: 'KPI ของฉัน', roles: ALL },
 ];

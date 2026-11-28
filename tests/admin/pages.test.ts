@@ -17,12 +17,12 @@ test('role staff is sent from /admin to /admin/me, and may open the calendar and
   expect(pageAccess(staff, '/admin/staff')).toBe('FORBIDDEN');
 });
 
-test('the coordinator menu has no staff, presenters or import entries; the admin menu has them all', () => {
+test('the coordinator menu has presenters but no staff or import entries; the admin menu has them all', () => {
   const coord = navFor('coordinator').map((n) => n.label);
   expect(coord).toContain('งานที่เปิดอยู่');
   expect(coord).toContain('ปฏิทิน');
   expect(coord).not.toContain('เจ้าหน้าที่');
-  expect(coord).not.toContain('วิทยากร');
+  expect(coord).toContain('วิทยากร'); // round 2: coordinators register presenters
   expect(coord).not.toContain('นำเข้าตารางเรียน');
   expect(navFor('admin').map((n) => n.href)).toEqual([
     '/admin', '/admin/on-duty', '/admin/calendar', '/admin/rooms', '/admin/staff',

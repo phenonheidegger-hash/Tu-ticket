@@ -16,7 +16,8 @@ async function send(url: string, method: string, body?: unknown): Promise<{ ok: 
 
 export function ActionButton(props: {
   url: string;
-  method?: 'POST' | 'DELETE';
+  method?: 'POST' | 'PATCH' | 'DELETE';
+  body?: unknown;
   label: string;
   confirm?: string;
   secondary?: boolean;
@@ -26,7 +27,7 @@ export function ActionButton(props: {
   async function run() {
     if (props.confirm && !window.confirm(props.confirm)) return;
     setBusy(true);
-    const r = await send(props.url, props.method ?? 'POST');
+    const r = await send(props.url, props.method ?? 'POST', props.body);
     setBusy(false);
     if (r.ok) window.location.reload();
     else setError(r.data.error ?? 'ทำรายการไม่สำเร็จ');
@@ -123,11 +124,11 @@ export function PhoneButton({ staffId }: { staffId: string }) {
   );
 }
 
-export function LinkCodeButton({ staffId }: { staffId: string }) {
+export function LinkCodeButton({ staffId, apiUrl }: { staffId?: string; apiUrl?: string }) {
   const [url, setUrl] = useState('');
   const [error, setError] = useState('');
   async function create() {
-    const r = await send(`/api/admin/staff/${staffId}/link-code`, 'POST');
+    const r = await send(apiUrl ?? `/api/admin/staff/${staffId}/link-code`, 'POST');
     if (r.ok) setUrl(r.data.url);
     else setError(r.data.error ?? 'สร้างลิงก์ไม่สำเร็จ');
   }
@@ -221,6 +222,101 @@ export function ImportForm() {
             </ul>
           )}
         </div>
+      )}
+    </div>
+  );
+}
+
+type ClassRow = {
+  id: string;
+  startAt: string;
+  endAt: string;
+  room: string;
+  program: string | null;
+  instructor: string | null;
+  presenterId: string | null;
+};
+
+const bkk = (iso: string, opts: Intl.DateTimeFormatOptions) =>
+  new Date(iso).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', ...opts });
+
+// Classes in a date range (Bangkok dates), each with a button to give it to this
+// presenter or take it back. Default range: today and the next 14 days.
+export function PresenterClasses({ presenterId, presenterNames }: { presenterId: string; presenterNames: Record<string, string> }) {
+  const today = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const plus14 = new Date(Date.now() + (7 * 3600 + 14 * 86400) * 1000).toISOString().slice(0, 10);
+  const [from, setFrom] = useState(today);
+  const [to, setTo] = useState(plus14);
+  const [rows, setRows] = useState<ClassRow[] | null>(null);
+  const [error, setError] = useState('');
+
+  async function load() {
+    setError('');
+    const q = new URLSearchParams({ from: `${from}T00:00:00+07:00`, to: `${to}T23:59:59+07:00` });
+    const res = await fetch(`/api/admin/presenters/${presenterId}/sessions?${q}`);
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) setRows(data as ClassRow[]);
+    else setError(data.error ?? 'โหลดคาบไม่สำเร็จ');
+  }
+
+  async function change(sessionId: string, method: 'POST' | 'DELETE') {
+    const r = await send(`/api/admin/presenters/${presenterId}/sessions`, method, { sessionId });
+    if (r.ok) await load();
+    else setError(r.data.error ?? 'บันทึกไม่สำเร็จ');
+  }
+
+  return (
+    <div className="classes">
+      <div className="inline">
+        <label>
+          ตั้งแต่ <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+        </label>
+        <label>
+          ถึง <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+        </label>
+        <button type="button" className="secondary" onClick={load}>
+          แสดงคาบ
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
+      {rows && rows.length === 0 && <p className="muted">ไม่มีคาบในช่วงนี้</p>}
+      {rows && rows.length > 0 && (
+        <table>
+          <thead>
+            <tr>
+              <th>วันที่</th>
+              <th>เวลา</th>
+              <th>ห้อง</th>
+              <th>หลักสูตร / ผู้สอน</th>
+              <th>วิทยากร</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.id}>
+                <td>{bkk(r.startAt, { day: 'numeric', month: 'short' })}</td>
+                <td>
+                  {bkk(r.startAt, { hour: '2-digit', minute: '2-digit' })}–{bkk(r.endAt, { hour: '2-digit', minute: '2-digit' })}
+                </td>
+                <td>{r.room}</td>
+                <td>{[r.program, r.instructor].filter(Boolean).join(' · ') || '—'}</td>
+                <td>{r.presenterId ? (presenterNames[r.presenterId] ?? 'วิทยากรอื่น') : '—'}</td>
+                <td>
+                  {r.presenterId === presenterId ? (
+                    <button type="button" className="secondary" onClick={() => change(r.id, 'DELETE')}>
+                      เอาออก
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => change(r.id, 'POST')}>
+                      มอบให้วิทยากรนี้
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </div>
   );

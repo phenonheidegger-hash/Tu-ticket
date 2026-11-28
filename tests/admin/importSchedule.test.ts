@@ -75,3 +75,14 @@ test('a time without an offset is read as Bangkok time, not server-local time (r
   const row = (await pool.query('select start_at from sessions')).rows[0];
   expect(row.start_at.toISOString()).toBe('2026-12-01T02:00:00.000Z');
 });
+
+test("re-importing the schedule keeps a class's presenter (Review Focus 5)", async () => {
+  const csv = [header, 'LAW-202,2026-12-01T02:00:00Z,2026-12-01T05:00:00Z,PHD,"Prof A"'].join('\n');
+  await importSchedule(pool, Buffer.from(csv, 'utf8'), 'ภาคต้น', 'admin1');
+  const p = (await pool.query(`insert into external_presenters (name, status) values ('Guest', 'APPROVED') returning id`)).rows[0].id;
+  await pool.query('update sessions set external_presenter_id = $1', [p]);
+  await importSchedule(pool, Buffer.from(csv, 'utf8'), 'ภาคต้น', 'admin1');
+  const rows = (await pool.query('select external_presenter_id from sessions')).rows;
+  expect(rows).toHaveLength(1);
+  expect(rows[0].external_presenter_id).toBe(p);
+});

@@ -155,3 +155,67 @@ test('the staff edit form (PATCH) suspends a coordinator, whose next request is 
   expect((await h().staff.update(await as('admin', `/api/admin/staff/${ids.coord}`, { method: 'PATCH', body }), ids.coord)).status).toBe(200);
   expect((await h().staff.list(await as('coord', '/api/admin/staff'))).status).toBe(401);
 });
+
+test('coordinators add, suspend and reinstate presenters; role staff gets 403', async () => {
+  const post = (who: string, body: object) => as(who, '/api/admin/presenters', { method: 'POST', body: JSON.stringify(body) });
+  expect((await h().presenters.create(await post('worker', { name: 'X' }))).status).toBe(403);
+  expect((await h().presenters.create(await post('coord', { name: '  ' }))).status).toBe(400);
+  const created = await h().presenters.create(await post('coord', { name: 'ผศ.ดร.วิทยากร', contact: 'guest@example.com' }));
+  expect(created.status).toBe(201);
+  const { id } = await created.json();
+  expect((await pool.query('select status from external_presenters where id = $1', [id])).rows[0].status).toBe('PENDING');
+
+  const patch = async (who: string, body: object) =>
+    (await h().presenters.update(await as(who, `/api/admin/presenters/${id}`, { method: 'PATCH', body: JSON.stringify(body) }), id)).status;
+  expect(await patch('coord', { status: 'SUSPENDED' })).toBe(200);
+  expect((await pool.query('select status from external_presenters where id = $1', [id])).rows[0].status).toBe('SUSPENDED');
+  expect(await patch('coord', { status: 'APPROVED' })).toBe(200);
+  expect(await patch('coord', { status: 'PENDING' })).toBe(400);
+  expect(await patch('worker', { status: 'SUSPENDED' })).toBe(403);
+  const actions = (await pool.query(`select action from admin_audit order by at`)).rows.map((r) => r.action);
+  expect(actions).toEqual(['presenter.create', 'presenter.update', 'presenter.update']);
+
+  const link = await h().presenters.linkCode(await as('coord', `/api/admin/presenters/${id}/link-code`, { method: 'POST' }), id);
+  expect(link.status).toBe(201);
+  expect((await link.json()).url).toMatch(/^https:\/\/app\.example\/link\/[A-Za-z0-9_-]{32}$/);
+});
+
+test("assigning a class sets its presenter; unassigning another presenter's class changes nothing", async () => {
+  const room = (await pool.query(`insert into rooms (building, room_no, zone) values ('LAW', '206', 'LAW-2') returning id`)).rows[0].id;
+  const p1 = (await pool.query(`insert into external_presenters (name, status) values ('P1', 'APPROVED') returning id`)).rows[0].id;
+  const p2 = (await pool.query(`insert into external_presenters (name, status) values ('P2', 'APPROVED') returning id`)).rows[0].id;
+  const s = (
+    await pool.query(`insert into sessions (room_id, start_at, end_at) values ($1, '2026-12-03T02:00:00Z', '2026-12-03T04:00:00Z') returning id`, [room])
+  ).rows[0].id;
+  const call = async (method: 'POST' | 'DELETE', presenter: string, sessionId: string) => {
+    const req = await as('coord', `/api/admin/presenters/${presenter}/sessions`, { method, body: JSON.stringify({ sessionId }) });
+    return (method === 'POST' ? await h().presenters.assignSession(req, presenter) : await h().presenters.unassignSession(req, presenter)).status;
+  };
+  const owner = async () => (await pool.query('select external_presenter_id from sessions where id = $1', [s])).rows[0].external_presenter_id;
+
+  expect(await call('POST', p1, s)).toBe(200);
+  expect(await owner()).toBe(p1);
+  expect(await call('DELETE', p2, s)).toBe(404);
+  expect(await owner()).toBe(p1);
+  expect(await call('DELETE', p1, s)).toBe(200);
+  expect(await owner()).toBeNull();
+  expect(await call('POST', p1, '00000000-0000-4000-8000-000000000000')).toBe(404);
+
+  const list = await h().presenters.sessions(
+    await as('coord', `/api/admin/presenters/${p1}/sessions?from=2026-12-01T00:00:00Z&to=2026-12-15T00:00:00Z`),
+    p1,
+  );
+  expect(list.status).toBe(200);
+  const rows = await list.json();
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ id: s, room: 'LAW-206', presenterId: null });
+});
+
+test('the class list refuses ranges longer than 2 months', async () => {
+  const p = (await pool.query(`insert into external_presenters (name) values ('P') returning id`)).rows[0].id;
+  const res = await h().presenters.sessions(
+    await as('coord', `/api/admin/presenters/${p}/sessions?from=2026-12-01T00:00:00Z&to=2027-03-01T00:00:00Z`),
+    p,
+  );
+  expect(res.status).toBe(400);
+});

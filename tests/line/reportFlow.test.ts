@@ -180,3 +180,10 @@ test('the note keeps the chat message id so unsend can find it', async () => {
   await report({ lineMessageId: 'M1' });
   expect((await pool.query('select line_message_id from ticket_notes')).rows[0].line_message_id).toBe('M1');
 });
+
+test("a suspended presenter's report is rejected", async () => {
+  await pool.query(`update external_presenters set status = 'SUSPENDED' where line_user_id = 'U_guest'`);
+  const res = await report({ reporterLineId: 'U_guest', roomId });
+  expect(res.kind).toBe('REJECTED');
+  expect(await count('tickets')).toBe(0);
+});

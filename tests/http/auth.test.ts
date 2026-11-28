@@ -3,7 +3,7 @@ import type { Pool } from 'pg';
 import { startTestDb } from '../helpers/testDb.js';
 import { createAuthHandlers } from '../../src/http/auth.js';
 import { getCurrentUser, requireUser } from '../../src/auth/currentUser.js';
-import { createLinkCode } from '../../src/auth/linkCodes.js';
+import { createLinkCode, createPresenterLinkCode } from '../../src/auth/linkCodes.js';
 import { signSession } from '../../src/auth/session.js';
 
 const base = 'https://app.example';
@@ -19,7 +19,7 @@ afterAll(async () => {
   await stop();
 });
 beforeEach(async () => {
-  await pool.query('truncate staff_link_codes, staff restart identity cascade');
+  await pool.query('truncate staff_link_codes, staff, external_presenters restart identity cascade');
   await pool.query(`insert into staff (name, line_user_id, role) values
     ('Admin', 'U_admin', 'admin'), ('Worker', 'U_staffrole', 'staff')`);
   await pool.query(`insert into staff (name, role) values ('NewHire', 'staff')`);
@@ -148,4 +148,15 @@ test('logout clears the session cookie', async () => {
   const res = await auth.logout(new Request(`${base}/auth/logout`, { method: 'POST', headers: { origin: base } }));
   expect(res.headers.get('set-cookie')).toContain('tl_session=;');
   expect(res.headers.get('set-cookie')).toContain('Max-Age=0');
+});
+
+test('the callback for a presenter link shows the presenter page and sets no session cookie', async () => {
+  const p = (await pool.query(`insert into external_presenters (name) values ('Guest') returning id`)).rows[0].id;
+  const code = await createPresenterLinkCode(pool, p, now);
+  const flow = setup('U_guest_presenter');
+  const s = await flow.startLogin(code);
+  const res = await flow.callback(s.state, s.cookie);
+  expect(res.status).toBe(200);
+  expect(await res.text()).toContain('ผูกบัญชีวิทยากรเรียบร้อยแล้ว');
+  expect(res.headers.get('set-cookie') ?? '').not.toMatch(/tl_session=[^;]/);
 });

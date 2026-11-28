@@ -43,8 +43,14 @@ const LINK_PAGES: Record<LinkResult, { status: number; title: string; message: s
   UNKNOWN: { status: 400, title: 'ลิงก์ไม่ถูกต้อง', message: 'กรุณาตรวจลิงก์อีกครั้ง หรือขอลิงก์ใหม่จากผู้ดูแลระบบ' },
   LINE_ID_TAKEN: {
     status: 400,
-    title: 'บัญชี LINE นี้ผูกกับเจ้าหน้าที่คนอื่นแล้ว',
+    title: 'บัญชี LINE นี้ผูกกับผู้ใช้คนอื่นแล้ว',
     message: 'ถ้าเป็นความผิดพลาด กรุณาติดต่อผู้ดูแลระบบ',
+  },
+  // A presenter gets no admin session: they report from the LINE OA menu.
+  PRESENTER_LINKED: {
+    status: 200,
+    title: 'ผูกบัญชีวิทยากรเรียบร้อยแล้ว',
+    message: 'แจ้งปัญหาห้องได้จากเมนู "แจ้งปัญหาห้อง" ใน LINE OA ของคณะ ในวันที่มีคาบของคุณ',
   },
 };
 
