@@ -18,6 +18,8 @@ export async function selectCandidates(db: Queryable, roomId: string, at: Date):
        from staff s
        join rooms r on r.id = $1
       where s.status = 'ACTIVE'
+        and s.line_user_id is not null        -- LINE rule: never push to a missing user ID
+        and s.line_blocked_at is null         -- skip staff who blocked the OA
         and r.zone = any (s.zones)
         and exists (
           select 1 from shifts sh

@@ -156,3 +156,11 @@ test('a supervisor cannot take a ticket from someone already on site (review fix
   await pool.query(`update tickets set status = 'ON_SITE' where id = $1`, [ticketId]);
   await expect(overrideAssign(pool, ticketId, staffB, 'supervisor1')).rejects.toThrow(/ON_SITE/);
 });
+
+test('candidates exclude staff with no LINE account or who blocked the OA (LINE rule)', async () => {
+  await pool.query(`update staff set line_blocked_at = now() where id = $1`, [staffA]);
+  await pool.query(`update staff set line_user_id = null where id = $1`, [staffB]);
+  const ids = (await selectCandidates(pool, roomId, t0)).map((s) => s.id);
+  expect(ids).not.toContain(staffA);
+  expect(ids).not.toContain(staffB);
+});
