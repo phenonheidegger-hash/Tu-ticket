@@ -9,7 +9,7 @@ compatibility_date = "2026-11-01"
 crons = ["* 0-13 * * *", "0-15 14 * * *"]
 
 [vars]
-# Set to the deployed app, e.g. https://<project>.vercel.app/api/cron/tick
-TICK_URL = "https://REPLACE-WITH-APP-DOMAIN/api/cron/tick"
+# The deployed app (Vercel project tu-ticket, production).
+TICK_URL = "https://tu-ticket-akarawits-projects.vercel.app/api/cron/tick"
 
 # CRON_SECRET is a secret, not a var: wrangler secret put CRON_SECRET
