@@ -7,11 +7,12 @@ interface StaffInput {
   name?: string;
   phone?: string | null;
   zones?: string[];
-  role?: 'staff' | 'coordinator' | 'shift_supervisor' | 'admin';
+  role?: 'staff' | 'coordinator' | 'shift_supervisor' | 'admin' | 'booker';
+  position?: string | null;
   status?: 'ACTIVE' | 'SUSPENDED';
 }
 
-const COLUMNS = { name: 'name', phone: 'phone', zones: 'zones', role: 'role', status: 'status' };
+const COLUMNS = { name: 'name', phone: 'phone', zones: 'zones', role: 'role', status: 'status', position: 'position' };
 
 export function staffHandlers(ctx: AdminCtx) {
   return {
@@ -22,7 +23,7 @@ export function staffHandlers(ctx: AdminCtx) {
       if (user instanceof Response) return user;
       const rows = (
         await ctx.getDeps().db.query(
-          `select id, name, zones, role, status, line_user_id is not null as linked, line_blocked_at is not null as blocked
+          `select id, name, position, zones, role, status, line_user_id is not null as linked, line_blocked_at is not null as blocked
              from staff order by name`,
         )
       ).rows;
@@ -30,6 +31,7 @@ export function staffHandlers(ctx: AdminCtx) {
         rows.map((r) => ({
           id: String(r.id),
           name: r.name,
+          position: r.position,
           zones: r.zones,
           role: r.role,
           status: r.status,
@@ -46,11 +48,12 @@ export function staffHandlers(ctx: AdminCtx) {
       if (!b?.name) return fail(400, 'ต้องระบุชื่อ');
       const db = ctx.getDeps().db;
       const id = (
-        await db.query(`insert into staff (name, phone, zones, role) values ($1, $2, $3, $4) returning id`, [
+        await db.query(`insert into staff (name, phone, zones, role, position) values ($1, $2, $3, $4, $5) returning id`, [
           b.name,
           b.phone ?? null,
           b.zones ?? [],
           b.role ?? 'staff',
+          b.position?.trim() || null,
         ])
       ).rows[0].id;
       await writeAudit(db, { actor: user.id, action: 'staff.create', target: `staff:${id}`, payload: { ...b, phone: b.phone ? '***' : null } });

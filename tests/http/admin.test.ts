@@ -280,3 +280,26 @@ test("suspending a presenter cancels their unused link, so it cannot reinstate t
     line_user_id: null,
   });
 });
+
+test('anyone signed in sets their own position (ตำแหน่ง), and only their own; admins see it in the staff list', async () => {
+  const res = await h().me.update(await as('worker', '/api/admin/me', { method: 'PATCH', body: JSON.stringify({ position: ' แม่บ้าน ', role: 'admin', id: ids.admin }) }));
+  expect(res.status).toBe(200);
+  const rows = (await pool.query(`select id, role, position from staff where position is not null`)).rows;
+  expect(rows).toEqual([{ id: ids.worker, role: 'staff', position: 'แม่บ้าน' }]); // role and id in the body are ignored
+  const list = await (await h().staff.list(await as('admin', '/api/admin/staff'))).json();
+  expect(list.find((s: any) => s.id === ids.worker).position).toBe('แม่บ้าน');
+  expect((await h().me.update(await as('worker', '/api/admin/me', { method: 'PATCH', body: JSON.stringify({ position: 'x'.repeat(101) }) }))).status).toBe(400);
+  expect((await h().me.update(await as(null, '/api/admin/me', { method: 'PATCH', body: JSON.stringify({ position: 'ช่าง' }) }))).status).toBe(401);
+});
+
+test('a room booker (ผู้จองห้อง) may upload the booking file but not read admin data', async () => {
+  ids.booker = (await pool.query(`insert into staff (name, role, line_user_id) values ('Head', 'booker', 'U_head') returning id`)).rows[0].id;
+  await pool.query(`insert into rooms (building, room_no, zone) values ('LAW', '202', 'LAW-2')`);
+  const form = new FormData();
+  form.set('batchName', 'ธ.ค.');
+  form.set('file', new Blob(['room_code,start_at,end_at,program_code,instructor_name\nLAW-202,2026-12-01T09:00:00,2026-12-01T12:00:00,,"Prof A"'], { type: 'text/csv' }), 'schedule.csv');
+  expect((await h().importSchedule(await as('booker', '/api/admin/import', { method: 'POST', body: form }))).status).toBe(200);
+  expect((await h().rooms.list(await as('booker', '/api/admin/rooms'))).status).toBe(403);
+  expect((await h().staff.list(await as('booker', '/api/admin/staff'))).status).toBe(403);
+  expect((await h().importSchedule(await as('worker', '/api/admin/import', { method: 'POST', body: form }))).status).toBe(403);
+});

@@ -96,3 +96,11 @@ test('the first symptom is the one written first, even when two notes share a ti
   expect((await openTickets(pool)).find((r) => r.id === String(t))!.description).toBe('note 0');
   expect((await ticketSummary(pool, String(t))).firstNote).toBe('note 0');
 });
+
+test('a room booker sees only the import page, the calendar and their own page, and lands on their own page', () => {
+  const booker = { id: 'b', name: 'B', role: 'booker' as const };
+  expect(navFor('booker').map((n) => n.href)).toEqual(['/admin/calendar', '/admin/import', '/admin/me']);
+  expect(pageAccess(booker, '/admin')).toBe('ME');
+  expect(pageAccess(booker, '/admin/import')).toBe('OK');
+  expect(pageAccess(booker, '/admin/staff')).toBe('FORBIDDEN');
+});

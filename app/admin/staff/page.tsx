@@ -18,7 +18,7 @@ export default async function StaffPage() {
   if (forbidden) return <Forbidden />;
   const staff = (
     await getDeps().db.query(
-      `select id, name, role, zones, status, line_user_id is not null as linked, line_blocked_at is not null as blocked
+      `select id, name, position, role, zones, status, line_user_id is not null as linked, line_blocked_at is not null as blocked
          from staff order by name`,
     )
   ).rows;
@@ -30,6 +30,7 @@ export default async function StaffPage() {
         submit="เพิ่มเจ้าหน้าที่"
         fields={[
           { name: 'name', label: 'ชื่อ', required: true },
+          { name: 'position', label: 'ตำแหน่ง' },
           { name: 'phone', label: 'เบอร์โทร' },
           { name: 'zones', label: 'โซนที่ดูแล', type: 'list' },
           {
@@ -44,6 +45,7 @@ export default async function StaffPage() {
         <thead>
           <tr>
             <th>ชื่อ</th>
+            <th>ตำแหน่ง</th>
             <th>บทบาท</th>
             <th>โซน</th>
             <th>LINE</th>
@@ -56,6 +58,7 @@ export default async function StaffPage() {
               <td>
                 {s.name} {s.status !== 'ACTIVE' && <span className="badge">ระงับ</span>}
               </td>
+              <td>{s.position ?? '—'}</td>
               <td>{ROLE_LABEL[s.role as AdminRole]}</td>
               <td>{(s.zones as string[]).join(', ') || '—'}</td>
               <td>

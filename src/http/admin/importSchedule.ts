@@ -5,7 +5,7 @@ import { fail, guard, json, type AdminCtx } from './context.js';
 // POST /api/admin/import, multipart/form-data with `file` (booking .xlsx or CSV) and `batchName`.
 export function importHandler(ctx: AdminCtx) {
   return async (req: Request): Promise<Response> => {
-    const user = await guard(ctx, req, ['admin']);
+    const user = await guard(ctx, req, ['admin', 'booker']);
     if (user instanceof Response) return user;
     let form: FormData;
     try {

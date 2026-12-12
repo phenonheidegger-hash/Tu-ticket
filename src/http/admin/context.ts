@@ -10,7 +10,7 @@ export interface AdminCtx {
   now?: () => Date;
 }
 
-export const ALL_ROLES: AdminRole[] = ['admin', 'shift_supervisor', 'coordinator', 'staff'];
+export const ALL_ROLES: AdminRole[] = ['admin', 'shift_supervisor', 'coordinator', 'staff', 'booker'];
 export const MANAGERS: AdminRole[] = ['admin', 'shift_supervisor', 'coordinator'];
 
 export const clock = (ctx: AdminCtx) => (ctx.now ? ctx.now() : new Date());

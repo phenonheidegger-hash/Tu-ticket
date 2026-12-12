@@ -2,6 +2,7 @@ import { doneByCategory, staffKpi } from '../../../src/kpi/metrics.js';
 import { currentBangkokMonth, monthRange } from '../../../src/http/admin/me.js';
 import { getDeps } from '../../../src/http/deps.js';
 import { requirePage } from '../../../src/http/pageUser.js';
+import { JsonForm } from '../ui.js';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +19,7 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
   const asked = (await searchParams).month;
   const month = asked && /^\d{4}-(0[1-9]|1[0-2])$/.test(asked) ? asked : currentBangkokMonth(new Date());
   const { from, to } = monthRange(month);
+  const position = (await getDeps().db.query(`select position from staff where id = $1`, [user.id])).rows[0]?.position ?? '';
   const k = await staffKpi(getDeps().db, user.id, from, to);
   const byCategory = await doneByCategory(getDeps().db, user.id, from, to);
   const monthLabel = new Intl.DateTimeFormat('th-TH', { month: 'long', year: 'numeric', timeZone: 'Asia/Bangkok' }).format(from);
@@ -36,6 +38,15 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
   ];
   return (
     <div>
+      <h1>{user.name}</h1>
+      <JsonForm
+        url="/api/admin/me"
+        method="PATCH"
+        submit="บันทึกตำแหน่ง"
+        fields={[{ name: 'position', label: 'ตำแหน่งของฉัน (เช่น แม่บ้าน, ช่าง IT)', defaultValue: position }]}
+      />
+      {user.role !== 'booker' && (
+      <>
       <h1>KPI ของฉัน · {monthLabel}</h1>
       <p>
         <a href={`/admin/me?month=${shiftMonth(month, -1)}`}>‹ เดือนก่อน</a> ·{' '}
@@ -81,6 +92,8 @@ export default async function MyKpiPage({ searchParams }: { searchParams: Promis
             ))}
           </tbody>
         </table>
+      )}
+      </>
       )}
     </div>
   );
