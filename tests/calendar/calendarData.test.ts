@@ -35,7 +35,7 @@ beforeEach(async () => {
 
 test('sessions and shifts in the window are returned, with labels and ticket counts', async () => {
   const d = await calendarData(pool, { from, to });
-  expect(d.sessions.map((s) => s.roomLabel).sort()).toEqual(['LAW 211', 'LAW 305']);
+  expect(d.sessions.map((s) => s.roomLabel).sort()).toEqual(['LAW-211', 'LAW-305']);
   const s1 = d.sessions.find((s) => s.id === ids.s1)!;
   expect(s1).toMatchObject({ programCode: 'LLB', instructor: 'อ.สมชาย', zone: 'LAW-2', ticketCount: 1 });
   expect(d.shifts.map((s) => s.staffName).sort()).toEqual(['A', 'B']);

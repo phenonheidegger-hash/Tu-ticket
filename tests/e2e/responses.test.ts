@@ -86,6 +86,6 @@ test('when the ticket escalates, the coordinator is told and the reporter hears 
 
   const coord = texts('UC');
   expect(coord.length).toBeGreaterThan(0);
-  expect(coord[0]).toContain('LAW 205');
+  expect(coord[0]).toContain('LAW-205');
   expect(coord[0]).toContain('ยกระดับ');
 });

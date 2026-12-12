@@ -46,7 +46,7 @@ export async function pushAssignment(deps: LineDeps, assignmentId: string): Prom
 export async function notifyEscalation(deps: LineDeps, ticketId: string): Promise<number> {
   const info = (
     await deps.db.query(
-      `select r.building, r.room_no, t.category, t.urgency
+      `select r.code, t.category, t.urgency
          from tickets t join rooms r on r.id = t.room_id where t.id = $1`,
       [ticketId],
     )
@@ -59,7 +59,7 @@ export async function notifyEscalation(deps: LineDeps, ticketId: string): Promis
   const summary = await ticketSummary(deps.db, ticketId);
   const symptom = summary.firstNote ? ` อาการ: ${shorten(summary.firstNote, 80)}` : '';
   const body =
-    `งานถูกยกระดับ ห้อง ${info.building} ${info.room_no} (${summary.categoryLabel}${info.urgency === 'urgent' ? ', ด่วน' : ''})${symptom} ` +
+    `งานถูกยกระดับ ห้อง ${info.code} (${summary.categoryLabel}${info.urgency === 'urgent' ? ', ด่วน' : ''})${symptom} ` +
     `ยังไม่มีเจ้าหน้าที่รับ กรุณาจัดการ`;
   let told = 0;
   for (const p of people.rows) {
@@ -164,7 +164,7 @@ async function handleText(deps: LineDeps, event: any, userId: string, body: stri
     await respond(deps, event, [text(HELP_TEXT)]);
     return;
   }
-  const room = await deps.db.query(`select id from rooms where building || '-' || room_no = $1`, [parsed.roomCode]);
+  const room = await deps.db.query(`select id from rooms where code = $1`, [parsed.roomCode]);
   if (room.rowCount === 0) {
     await respond(deps, event, [text(`ไม่พบห้อง ${parsed.roomCode} กรุณาตรวจรหัสห้องอีกครั้ง`)]);
     return;

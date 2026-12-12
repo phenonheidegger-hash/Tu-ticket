@@ -33,7 +33,7 @@ export async function notifyAssignment(
 ): Promise<NotifyOutcome> {
   const loaded = await deps.db.query(
     `select a.status, a.ticket_id, a.push_retry_key, t.category, t.urgency, t.created_at,
-            r.building, r.room_no, s.line_user_id, s.line_blocked_at
+            r.code, s.line_user_id, s.line_blocked_at
        from assignments a
        join tickets t on t.id = a.ticket_id
        join rooms r on r.id = t.room_id
@@ -48,7 +48,7 @@ export async function notifyAssignment(
   const summary = await ticketSummary(deps.db, String(row.ticket_id));
   const card = buildTicketCard(
     {
-      roomLabel: `${row.building} ${row.room_no}`,
+      roomLabel: row.code,
       categoryLabel: summary.categoryLabel,
       description: summary.firstNote,
       bring: summary.bring,

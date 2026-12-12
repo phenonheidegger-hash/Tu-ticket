@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<!-- LINE rich menu image, compact size 2500x843. Render: see docs/runbook.md section 5.1. -->
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600&display=block" rel="stylesheet">
+<style>
+  html, body { margin: 0; width: 2500px; height: 843px; overflow: hidden; }
+  body { position: relative; background: #800020; font-family: 'Anuphan', sans-serif; color: #fff; }
+  .tri { position: absolute; left: 0; top: 0; width: 0; height: 0;
+         border-top: 260px solid #FFD040; border-right: 260px solid transparent; }
+  .slash { position: absolute; right: -300px; top: 0; width: 700px; height: 843px;
+           background: #6B0F22; transform: skewX(-18deg); }
+  .row { position: absolute; inset: 0; display: flex; align-items: center; gap: 110px; padding-left: 300px; }
+  .icon { width: 360px; height: 360px; flex: none; }
+  h1 { margin: 0; font-weight: 600; font-size: 180px; line-height: 1.1; }
+  p { margin: 10px 0 0; font-weight: 400; font-size: 68px; opacity: .92; }
+  .tap { display: inline-block; margin-top: 40px; background: #FFD040; color: #3B3836;
+         font-weight: 600; font-size: 72px; padding: 16px 70px; border-radius: 999px; }
+</style>
+</head>
+<body>
+  <div class="slash"></div>
+  <div class="tri"></div>
+  <div class="row">
+    <!-- Icon Line: a chat bubble with a mark, white outline -->
+    <svg class="icon" viewBox="0 0 120 120" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M18 22h84a8 8 0 0 1 8 8v48a8 8 0 0 1-8 8H52l-22 18V86H18a8 8 0 0 1-8-8V30a8 8 0 0 1 8-8z"/>
+      <path d="M60 38v22"/><circle cx="60" cy="72" r="2.5" fill="#fff"/>
+    </svg>
+    <div>
+      <h1>แจ้งปัญหาห้อง</h1>
+      <p>คอมพิวเตอร์ · facility · อินเทอร์เน็ต · อื่น ๆ</p>
+      <div class="tap">แตะเพื่อแจ้ง</div>
+    </div>
+  </div>
+</body>
+</html>

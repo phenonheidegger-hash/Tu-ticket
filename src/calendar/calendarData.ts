@@ -20,6 +20,7 @@ export type CalendarData = {
     end: Date;
     programCode: string | null;
     instructor: string | null;
+    title: string | null;
     ticketCount: number;
   }[];
   shifts: { id: string; staffId: string; staffName: string; zone: string; start: Date; end: Date }[];
@@ -33,8 +34,8 @@ export async function calendarData(db: Queryable, f: CalendarFilter): Promise<Ca
     ? []
     : (
         await db.query(
-          `select x.id, x.room_id, b.building || ' ' || b.room_no as label, b.zone, x.start_at, x.end_at,
-                  p.code as program, x.instructor_name,
+          `select x.id, x.room_id, b.code as label, b.zone, x.start_at, x.end_at,
+                  p.code as program, x.instructor_name, x.title,
                   (select count(*)::int from tickets t
                     where t.room_id = x.room_id and t.created_at >= x.start_at and t.created_at < x.end_at) as tickets,
                   exists (select 1 from shifts sh
@@ -74,6 +75,7 @@ export async function calendarData(db: Queryable, f: CalendarFilter): Promise<Ca
       end: r.end_at,
       programCode: r.program ?? null,
       instructor: r.instructor_name ?? null,
+      title: r.title ?? null,
       ticketCount: r.tickets,
     })),
     shifts: shifts.map((r) => ({

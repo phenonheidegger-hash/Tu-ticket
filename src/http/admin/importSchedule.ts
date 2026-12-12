@@ -2,7 +2,7 @@ import { writeAudit } from '../../admin/audit.js';
 import { importSchedule } from '../../admin/importSchedule.js';
 import { fail, guard, json, type AdminCtx } from './context.js';
 
-// POST /api/admin/import, multipart/form-data with `file` (CSV) and `batchName`.
+// POST /api/admin/import, multipart/form-data with `file` (booking .xlsx or CSV) and `batchName`.
 export function importHandler(ctx: AdminCtx) {
   return async (req: Request): Promise<Response> => {
     const user = await guard(ctx, req, ['admin']);
@@ -29,11 +29,15 @@ export function importHandler(ctx: AdminCtx) {
           skipped: result.skipped,
           conflicts: result.conflicts.length,
           errors: result.errors.length,
+          roomsCreated: result.roomsCreated.length,
         },
       });
       return json(result);
     } catch {
-      return fail(400, 'หัวคอลัมน์ไม่ตรง ต้องเป็น room_code,start_at,end_at,program_code,instructor_name');
+      return fail(
+        400,
+        'อ่านไฟล์ไม่ได้ ต้องเป็นไฟล์ตารางจองห้อง (.xlsx) ที่มีการจองอย่างน้อย 1 แถว หรือ CSV ที่หัวคอลัมน์เป็น room_code,start_at,end_at,program_code,instructor_name',
+      );
     }
   };
 }

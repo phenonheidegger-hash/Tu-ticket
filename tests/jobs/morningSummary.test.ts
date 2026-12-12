@@ -65,7 +65,7 @@ test('from 07:00, a staff member with a shift and classes in their zone gets one
   expect(await sendMorningSummaries(deps(), at('07:01'))).toBe(1);
   const a = pushes.filter((p) => p.to === 'UA');
   expect(a).toHaveLength(1);
-  expect(a[0].text).toContain('09:00–10:30 LAW 211');
+  expect(a[0].text).toContain('09:00–10:30 LAW-211');
   expect(a[0].text).toContain(CHECKLIST);
   expect(a[0].text).toContain('https://app.example/admin/calendar');
   expect(a[0].retryKey).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);

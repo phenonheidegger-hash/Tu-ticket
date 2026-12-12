@@ -202,8 +202,8 @@ export function ImportForm() {
           <input name="batchName" required placeholder="เช่น ภาคเรียนที่ 2/2569" />
         </label>
         <label>
-          ไฟล์ CSV
-          <input name="file" type="file" accept=".csv,text/csv" required />
+          ไฟล์ตารางจองห้อง (.xlsx) หรือ CSV
+          <input name="file" type="file" accept=".xlsx,.csv,text/csv" required />
         </label>
         <button type="submit">นำเข้า</button>
       </form>
@@ -212,6 +212,7 @@ export function ImportForm() {
         <div className="notice">
           เพิ่มแล้ว {result.created} คาบ · ซ้ำ (ข้าม) {result.skipped} · เวลาชนกัน {result.conflicts.length} · ข้อมูลผิด{' '}
           {result.errors.length}
+          {result.roomsCreated?.length > 0 && <p>เพิ่มห้องใหม่ {result.roomsCreated.length} ห้อง: {result.roomsCreated.join(', ')} · ตรวจโซนได้ที่หน้าห้องเรียน</p>}
           {result.conflicts.length > 0 && (
             <ul>
               {result.conflicts.map((c: any) => (

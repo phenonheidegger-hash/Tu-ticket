@@ -9,19 +9,19 @@ export default async function RoomsPage() {
   const { user, forbidden } = await requirePage('/admin/rooms');
   if (forbidden) return <Forbidden />;
   const rooms = (
-    await getDeps().db.query(`select id, building, room_no, floor, zone, capacity, equipment from rooms order by building, room_no`)
+    await getDeps().db.query(`select id, code, floor, zone, capacity, equipment from rooms order by code`)
   ).rows;
   return (
     <div>
       <h1>ห้องเรียน</h1>
-      <p className="muted">รหัสห้องที่ใช้แจ้งใน LINE คือ อาคาร-เลขห้อง เช่น LAW-211 · รายการอุปกรณ์รายชิ้นจะมาในรอบถัดไป</p>
+      <p className="muted">ชื่อห้องให้ตรงกับตารางจองห้อง เช่น 211 · ห้องใหม่ในไฟล์ตารางจองห้องจะถูกเพิ่มให้เองตอนนำเข้า · รายการอุปกรณ์รายชิ้นจะมาในรอบถัดไป</p>
       {user.role === 'admin' && (
         <JsonForm
           url="/api/admin/rooms"
           submit="เพิ่มห้อง"
           fields={[
-            { name: 'building', label: 'อาคาร', required: true },
-            { name: 'roomNo', label: 'เลขห้อง', required: true },
+            { name: 'building', label: 'อาคาร (เว้นว่างได้)' },
+            { name: 'roomNo', label: 'ชื่อห้อง', required: true },
             { name: 'zone', label: 'โซน', required: true },
             { name: 'floor', label: 'ชั้น', type: 'number' },
             { name: 'capacity', label: 'นั่งได้ (คน)', type: 'number' },
@@ -32,7 +32,7 @@ export default async function RoomsPage() {
       <table>
         <thead>
           <tr>
-            <th>รหัสห้อง</th>
+            <th>ห้อง</th>
             <th>ชั้น</th>
             <th>โซน</th>
             <th>นั่งได้</th>
@@ -43,9 +43,7 @@ export default async function RoomsPage() {
         <tbody>
           {rooms.map((r) => (
             <tr key={String(r.id)}>
-              <td>
-                {r.building}-{r.room_no}
-              </td>
+              <td>{r.code}</td>
               <td className="num">{r.floor ?? '—'}</td>
               <td>{r.zone}</td>
               <td className="num">{r.capacity ?? '—'}</td>

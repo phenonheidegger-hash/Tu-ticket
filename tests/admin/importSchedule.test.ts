@@ -86,3 +86,47 @@ test("re-importing the schedule keeps a class's presenter (Review Focus 5)", asy
   expect(rows).toHaveLength(1);
   expect(rows[0].external_presenter_id).toBe(p);
 });
+
+// Round 3: the faculty's booking workbook (.xlsx) is imported as it is.
+async function bookingXlsx(rows: unknown[][]): Promise<Buffer> {
+  const ExcelJS = (await import('exceljs')).default;
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('ธ.ค. 2569');
+  ws.addRow(['วันที่', 'เวลาเริ่มต้น', 'เวลาสิ้นสุด', 'ชื่อห้อง', 'อุปกรณ์', 'หัวข้อ', 'ชื่อผู้จอง']);
+  rows.forEach((r) => ws.addRow(r));
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+test('a booking workbook creates its sessions, adds rooms it does not know with a floor zone, and keeps topic and booker', async () => {
+  await pool.query(`insert into rooms (building, room_no, zone) values ('', '211', 'ชั้น 2')`);
+  const file = await bookingXlsx([
+    ['4-ธ.ค.-69', 'เวลา 08:00 น.', 'เวลา 13:00 น.', '211', '', 'สัมมนา ป.โท', 'ดาราวรรณ'],
+    ['4-ธ.ค.-69', 'เวลา 13:30 น.', 'เวลา 16:30 น.', '221 (ห้องสัมผัส พึ่งประดิษฐ์)', '', 'ประชุม', 'นภัค'],
+    ['4-ธ.ค.-69', 'เวลา 08:00 น.', 'เวลา 20:30 น.', '4050', '', 'ตรวจสอบบัญชี', 'จุฑามาส'],
+    ['4-ธ.ค.-69', 'เวลา 17:00 น.', 'เวลา 09:00 น.', '211', '', 'ผิด', 'นภัค'],
+  ]);
+
+  const r = await importSchedule(pool, file, 'ธ.ค. 2569', 'admin1');
+
+  expect(r.created).toBe(3);
+  expect(r.errors).toEqual([{ row: 5, message: 'เวลาสิ้นสุดต้องหลังเวลาเริ่มต้น' }]);
+  expect(r.roomsCreated).toEqual(['221 (ห้องสัมผัส พึ่งประดิษฐ์)', '4050']);
+  const rooms = (await pool.query(`select code, zone, floor from rooms where building = '' order by code`)).rows;
+  expect(rooms).toEqual([
+    { code: '211', zone: 'ชั้น 2', floor: null },
+    { code: '221 (ห้องสัมผัส พึ่งประดิษฐ์)', zone: 'ชั้น 2', floor: 2 },
+    { code: '4050', zone: 'อื่น ๆ', floor: null },
+  ]);
+  const s = (
+    await pool.query(`select s.title, s.instructor_name, s.start_at from sessions s join rooms r on r.id = s.room_id where r.code = '211'`)
+  ).rows[0];
+  expect(s).toEqual({ title: 'สัมมนา ป.โท', instructor_name: 'ดาราวรรณ', start_at: new Date('2026-12-04T01:00:00Z') });
+
+  // Importing the same workbook again adds nothing.
+  const again = await importSchedule(pool, file, 'ธ.ค. 2569 ซ้ำ', 'admin1');
+  expect(again).toMatchObject({ created: 0, skipped: 3, roomsCreated: [] });
+});
+
+test('a workbook with no bookings in it is refused rather than imported as empty', async () => {
+  await expect(importSchedule(pool, await bookingXlsx([]), 'ว่าง', 'admin1')).rejects.toThrow();
+});

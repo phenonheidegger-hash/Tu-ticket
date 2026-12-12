@@ -19,7 +19,7 @@ export interface OpenTicketRow {
 export async function openTickets(db: Queryable): Promise<OpenTicketRow[]> {
   const rows = (
     await db.query(
-      `select t.id, t.status, t.category, t.urgency, t.created_at, r.building, r.room_no,
+      `select t.id, t.status, t.category, t.urgency, t.created_at, r.code,
               cur.staff_name, cur.assignment_status, c.label as category_label,
               (select n.text from ticket_notes n where n.ticket_id = t.id order by n.seq limit 1) as first_note
          from tickets t
@@ -37,7 +37,7 @@ export async function openTickets(db: Queryable): Promise<OpenTicketRow[]> {
   ).rows;
   return rows.map((r) => ({
     id: String(r.id),
-    roomLabel: `${r.building} ${r.room_no}`,
+    roomLabel: r.code,
     category: r.category,
     categoryLabel: r.category_label ?? r.category,
     description: r.first_note ? shorten(r.first_note, 80) : null,

@@ -32,7 +32,7 @@ export async function sendMorningSummaries(deps: LineDeps, now: Date): Promise<n
          select ($1::date)::timestamp at time zone 'Asia/Bangkok' as d0,
                 (($1::date) + 1)::timestamp at time zone 'Asia/Bangkok' as d1)
        select distinct st.id as staff_id, st.line_user_id, x.id as session_id,
-              x.start_at, x.end_at, r.building, r.room_no
+              x.start_at, x.end_at, r.code
          from staff st
          join shifts sh on sh.staff_id = st.id
          join day on sh.start_at < day.d1 and sh.end_at > day.d0
@@ -51,7 +51,7 @@ export async function sendMorningSummaries(deps: LineDeps, now: Date): Promise<n
   for (const r of rows) {
     const key = String(r.staff_id);
     if (!byStaff.has(key)) byStaff.set(key, { lineUserId: r.line_user_id, lines: [] });
-    byStaff.get(key)!.lines.push(`${bkkHHMM(r.start_at)}–${bkkHHMM(r.end_at)} ${r.building} ${r.room_no}`);
+    byStaff.get(key)!.lines.push(`${bkkHHMM(r.start_at)}–${bkkHHMM(r.end_at)} ${r.code}`);
   }
 
   const thaiDate = new Intl.DateTimeFormat('th-TH', { timeZone: 'Asia/Bangkok', dateStyle: 'long' }).format(now);

@@ -45,7 +45,7 @@ export function createIcsHandler(opts: { getDb: () => Pool; feedSecret: string }
     const shifts = (await db.query(`select id, zone, start_at, end_at from shifts where staff_id = $1`, [staffId])).rows;
     const sessions = (
       await db.query(
-        `select x.id, x.start_at, x.end_at, b.building, b.room_no, p.code as program, x.instructor_name
+        `select x.id, x.start_at, x.end_at, b.code as room, p.code as program, x.instructor_name, x.title
            from sessions x
            join rooms b on b.id = x.room_id
            left join programs p on p.id = x.program_id
@@ -70,8 +70,8 @@ export function createIcsHandler(opts: { getDb: () => Pool; feedSecret: string }
         uid: `session-${x.id}`,
         start: x.start_at,
         end: x.end_at,
-        summary: `${x.building} ${x.room_no}${x.program ? ` (${x.program})` : ''}${x.instructor_name ? ` ${x.instructor_name}` : ''}`,
-        location: `${x.building} ${x.room_no}`,
+        summary: `${x.room}${x.title ? ` ${x.title}` : ''}${x.program ? ` (${x.program})` : ''}${x.instructor_name ? ` ${x.instructor_name}` : ''}`,
+        location: `${x.room}`,
       })),
     ];
     return new Response(buildIcs(events), { status: 200, headers: { 'content-type': 'text/calendar; charset=utf-8' } });

@@ -19,12 +19,13 @@ export function roomHandlers(ctx: AdminCtx) {
       if (user instanceof Response) return user;
       const rows = (
         await ctx.getDeps().db.query(
-          `select id, building, room_no, zone, floor, capacity, equipment from rooms order by building, room_no`,
+          `select id, code, building, room_no, zone, floor, capacity, equipment from rooms order by code`,
         )
       ).rows;
       return json(
         rows.map((r) => ({
           id: String(r.id),
+          code: r.code,
           building: r.building,
           roomNo: r.room_no,
           zone: r.zone,
@@ -39,12 +40,12 @@ export function roomHandlers(ctx: AdminCtx) {
       const user = await guard(ctx, req, ['admin']);
       if (user instanceof Response) return user;
       const b = await readJson<RoomInput>(req);
-      if (!b?.building || !b.roomNo || !b.zone) return fail(400, 'ต้องระบุอาคาร เลขห้อง และโซน');
+      if (!b?.roomNo || !b.zone) return fail(400, 'ต้องระบุชื่อห้องและโซน');
       const db = ctx.getDeps().db;
       const id = (
         await db.query(
           `insert into rooms (building, room_no, zone, floor, capacity, equipment) values ($1, $2, $3, $4, $5, $6) returning id`,
-          [b.building, b.roomNo, b.zone, b.floor ?? null, b.capacity ?? null, b.equipment ?? null],
+          [b.building?.trim() ?? '', b.roomNo, b.zone, b.floor ?? null, b.capacity ?? null, b.equipment ?? null],
         )
       ).rows[0].id;
       await writeAudit(db, { actor: user.id, action: 'room.create', target: `room:${id}`, payload: b });

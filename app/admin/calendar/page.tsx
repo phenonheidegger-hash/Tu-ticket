@@ -16,7 +16,7 @@ export default async function CalendarPage() {
         name: r.name as string,
       }))
     : [];
-  const buildings = (await db.query(`select distinct building from rooms order by building`)).rows.map((r) => r.building as string);
+  const buildings = (await db.query(`select distinct building from rooms where building <> '' order by building`)).rows.map((r) => r.building as string);
   const programs = (await db.query(`select code from programs order by code`)).rows.map((r) => r.code as string);
   return (
     <div>

@@ -132,7 +132,7 @@ export function presenterHandlers(ctx: AdminCtx) {
       const rows = (
         await ctx.getDeps().db.query(
           `select s.id, s.start_at, s.end_at, s.instructor_name, s.external_presenter_id,
-                  r.building || '-' || r.room_no as room, p.code as program
+                  r.code as room, p.code as program
              from sessions s
              join rooms r on r.id = s.room_id
              left join programs p on p.id = s.program_id

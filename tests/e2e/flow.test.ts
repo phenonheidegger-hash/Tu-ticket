@@ -67,7 +67,7 @@ test('report, first staff times out, substitute accepts: the whole flow works en
   // 1. A student reports a microphone fault in LAW-205.
   await handle(textEvent('U_student', 'แจ้ง LAW-205 MIC'));
   expect(pushed.map((p) => p.to)).toEqual(['UA']);
-  expect(JSON.stringify(pushed[0].messages)).toContain('LAW 205');
+  expect(JSON.stringify(pushed[0].messages)).toContain('LAW-205');
   expect(replied).toHaveLength(1); // the student's confirmation is a free reply
 
   const first = (await pool.query(`select id, ticket_id from assignments where status = 'SENT'`)).rows[0];

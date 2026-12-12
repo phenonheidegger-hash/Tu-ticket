@@ -48,7 +48,7 @@ export function createLiffHandlers(o: LiffOptions) {
 
     if (!pres) {
       const rooms = (
-        await deps.db.query(`select id, building || '-' || room_no as code from rooms order by building, room_no`)
+        await deps.db.query(`select id, code from rooms order by code`)
       ).rows.map((r) => ({ id: String(r.id), code: r.code }));
       return json({ mode: 'internal', rooms, suggestedRoomId: null, categories });
     }
@@ -60,7 +60,7 @@ export function createLiffHandlers(o: LiffOptions) {
     const now = clock(deps);
     const classes = (
       await deps.db.query(
-        `select r.id, r.building || '-' || r.room_no as code, s.start_at
+        `select r.id, r.code, s.start_at
            from sessions s join rooms r on r.id = s.room_id
           where s.external_presenter_id = $1
             and (s.start_at at time zone 'Asia/Bangkok')::date = ($2::timestamptz at time zone 'Asia/Bangkok')::date
@@ -89,7 +89,7 @@ export function createLiffHandlers(o: LiffOptions) {
     }
     const deps = o.getDeps();
     if (!isUuid(b.roomId)) return json({ error: 'กรุณาเลือกห้อง' }, 400);
-    const room = (await deps.db.query(`select building || '-' || room_no as code from rooms where id = $1`, [b.roomId])).rows[0];
+    const room = (await deps.db.query(`select code from rooms where id = $1`, [b.roomId])).rows[0];
     if (!room) return json({ error: 'ไม่พบห้องที่เลือก' }, 400);
     const categories = await listCategories(deps.db, { activeOnly: true });
     if (typeof b.category !== 'string' || !categories.some((c) => c.code === b.category)) {

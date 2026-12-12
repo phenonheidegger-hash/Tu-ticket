@@ -54,7 +54,7 @@ test('open tickets list the current assignee and leave out closed ones', async (
 
   const rows = await openTickets(pool);
   expect(rows).toHaveLength(1);
-  expect(rows[0]).toMatchObject({ roomLabel: 'LAW 301', category: 'AIR_OPEN', status: 'NOTIFIED', assignee: 'Somchai', assignmentStatus: 'SENT' });
+  expect(rows[0]).toMatchObject({ roomLabel: 'LAW-301', category: 'AIR_OPEN', status: 'NOTIFIED', assignee: 'Somchai', assignmentStatus: 'SENT' });
 });
 
 test('on duty now lists staff whose shift covers the time, without phone numbers', async () => {

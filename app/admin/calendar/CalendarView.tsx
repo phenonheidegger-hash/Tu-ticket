@@ -51,7 +51,7 @@ export default function CalendarView(props: Props) {
           const gap = gapIds.has(s.id);
           events.push({
             id: `session-${s.id}`,
-            title: `${s.roomLabel}${s.programCode ? ` · ${s.programCode}` : ''}${s.instructor ? ` · ${s.instructor}` : ''}${gap ? ' · ไม่มีเวรในโซน' : ''}${s.ticketCount ? ` · แจ้ง ${s.ticketCount}` : ''}`,
+            title: `${s.roomLabel}${s.title ? ` · ${s.title}` : ''}${s.programCode ? ` · ${s.programCode}` : ''}${s.instructor ? ` · ${s.instructor}` : ''}${gap ? ' · ไม่มีเวรในโซน' : ''}${s.ticketCount ? ` · แจ้ง ${s.ticketCount}` : ''}`,
             start: s.start,
             end: s.end,
             className: gap ? 'ev-gap' : 'ev-session',
