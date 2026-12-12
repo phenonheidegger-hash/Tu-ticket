@@ -5,9 +5,9 @@ const ALL: AdminRole[] = ['admin', 'shift_supervisor', 'coordinator', 'staff', '
 
 // One list drives both the menu and the page guards, so they cannot disagree.
 export const PAGES: { href: string; label: string; roles: AdminRole[] }[] = [
+  { href: '/admin/calendar', label: 'ปฏิทิน', roles: ALL },
   { href: '/admin', label: 'งานที่เปิดอยู่', roles: MANAGERS },
   { href: '/admin/on-duty', label: 'เวรวันนี้', roles: MANAGERS },
-  { href: '/admin/calendar', label: 'ปฏิทิน', roles: ALL },
   { href: '/admin/rooms', label: 'ห้อง', roles: MANAGERS },
   { href: '/admin/staff', label: 'เจ้าหน้าที่', roles: ['admin'] },
   { href: '/admin/shifts', label: 'เวร', roles: ['admin', 'shift_supervisor'] },

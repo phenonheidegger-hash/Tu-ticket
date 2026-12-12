@@ -26,7 +26,7 @@ test('the coordinator menu has presenters but no staff or import entries; the ad
   expect(coord).toContain('วิทยากร'); // round 2: coordinators register presenters
   expect(coord).not.toContain('นำเข้าตารางเรียน');
   expect(navFor('admin').map((n) => n.href)).toEqual([
-    '/admin', '/admin/on-duty', '/admin/calendar', '/admin/rooms', '/admin/staff',
+    '/admin/calendar', '/admin', '/admin/on-duty', '/admin/rooms', '/admin/staff',
     '/admin/shifts', '/admin/presenters', '/admin/categories', '/admin/import', '/admin/me',
   ]);
   for (const n of navFor('coordinator')) expect(pageAccess({ id: 'c', name: 'C', role: 'coordinator' }, n.href)).toBe('OK');
