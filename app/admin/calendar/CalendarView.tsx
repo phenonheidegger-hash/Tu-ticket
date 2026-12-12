@@ -174,9 +174,10 @@ export default function CalendarView(props: Props) {
         key={`${building}|${program}|${showSessions}|${showShifts}`}
         ref={calendar}
         plugins={[classicTheme, dayGridPlugin, timeGridPlugin, interactionPlugin]}
-        initialView="timeGridWeek"
+        initialView="dayGridMonth"
+        dayMaxEvents={3}
         locale={thLocale}
-        headerToolbar={{ left: 'prev,next today', center: 'title', right: 'timeGridDay,timeGridWeek,dayGridMonth' }}
+        headerToolbar={{ left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,timeGridDay' }}
         slotMinTime="07:00:00"
         slotMaxTime="21:00:00"
         allDaySlot={false}
