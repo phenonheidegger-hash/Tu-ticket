@@ -115,3 +115,18 @@ test('an empty channel secret refuses every request (fail closed)', async () => 
   expect(res.status).toBe(500);
   expect(called).toBe(false);
 });
+
+test('a secret pasted with spaces or a newline around it still verifies; a bad signature logs the secret length, never the secret', async () => {
+  const logged: unknown[] = [];
+  const handler = createWebhookHandler({
+    getDeps: () => ({ db: pool, notifier }),
+    channelSecret: ` ${secret}\n`,
+    defer: () => {},
+    log: (e) => logged.push(e),
+    makeHandler: () => async () => {},
+  });
+  expect((await handler(signed({ events: [] }))).status).toBe(200);
+  expect((await handler(new Request(url, { method: 'POST', body: '{"events":[]}', headers: { 'x-line-signature': 'bad' } }))).status).toBe(401);
+  expect(String(logged[0])).toContain(`${secret.length} characters`);
+  expect(String(logged[0])).not.toContain(secret);
+});
